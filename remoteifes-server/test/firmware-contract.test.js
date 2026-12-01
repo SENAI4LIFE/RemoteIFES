@@ -390,6 +390,9 @@ test("a pending OTA image never formats LittleFS and is confirmed only when the 
   const validar = bloco("void verificarValidacaoOta");
   assert.match(validar, /if \(confirmacao == ESP_OK\) \{[^}]*otaPendenteValidacao = false;\s*reportarOtaValidado\(\);/);
   assert.equal((validar.match(/reportarOtaValidado\(\)/g) || []).length, 1);
+  assert.match(validar, /millis\(\) - ultimaConfirmacaoTentada >= OTA_CONFIRMACAO_INTERVALO_MS/, "a failed confirmation is retried at an interval, not on every loop");
+  assert.match(validar, /otaAutovalidacaoFalhou = true;\s*otaPendenteValidacao = false;/, "the no-rollback fallback is not reported as a validated update");
+  assert.match(bloco("void reportarOtaValidado"), /^[^{]*\{\s*if \(otaAutovalidacaoFalhou\) return;/);
 });
 
 test("Arduino diagnostics stay at level 1 on core 3, whose build script defines level 0 after the project's flags", () => {

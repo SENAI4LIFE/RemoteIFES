@@ -85,6 +85,7 @@ const char DEVICE_ROLE_TRANSMITTER[] = "transmitter";
 const char DEVICE_ROLE_CLONER[] = "cloner";
 
 const unsigned long OTA_SELFTEST_TIMEOUT_MS = 90000;
+const unsigned long OTA_CONFIRMACAO_INTERVALO_MS = 5000;
 const unsigned long OTA_HTTP_TIMEOUT_MS = 20000;
 const unsigned long OTA_TOTAL_TIMEOUT_MS = 600000;
 const size_t OTA_BUFFER_BYTES = 1024;
@@ -226,6 +227,7 @@ String salaWsConfigurada;
 bool littleFsOk = false;
 
 bool otaPendenteValidacao = false;
+bool otaAutovalidacaoFalhou = false;
 unsigned long otaValidacaoLimite = 0;
 bool otaEmAndamento = false;
 bool credencialAlterada = false;
@@ -1271,6 +1273,7 @@ void preencherVersaoEstado(JsonDocument& doc) {
 }
 
 void reportarOtaValidado() {
+  if (otaAutovalidacaoFalhou) return;
   if (!canalServidorAberto()) return;
   if (!preferences.isKey(OTA_TENTATIVA_KEY)) return;
   if (otaValidadoEnvios >= OTA_VALIDADO_MAX_ENVIOS) return;
@@ -1986,7 +1989,11 @@ void reportComando(const String& cmd, const String& valor) {
 
 void verificarValidacaoOta() {
   bool nucleoOk = littleFsOk && canalServidorAberto() && (meshNoAtivo() || WiFi.status() == WL_CONNECTED);
-  if (nucleoOk) {
+  static unsigned long ultimaConfirmacaoTentada = 0;
+  static bool confirmacaoTentada = false;
+  if (nucleoOk && (!confirmacaoTentada || millis() - ultimaConfirmacaoTentada >= OTA_CONFIRMACAO_INTERVALO_MS)) {
+    confirmacaoTentada = true;
+    ultimaConfirmacaoTentada = millis();
     esp_err_t confirmacao = esp_ota_mark_app_valid_cancel_rollback();
     if (confirmacao == ESP_OK) {
       Serial.println("Autovalidacao OK: novo firmware confirmado.");
@@ -2005,6 +2012,7 @@ void verificarValidacaoOta() {
     esp_err_t r = esp_ota_mark_app_invalid_rollback_and_reboot();
     Serial.printf("Rollback indisponivel (%d): seguindo com a imagem atual, ja verificada por hash.\n", r);
     esp_ota_mark_app_valid_cancel_rollback();
+    otaAutovalidacaoFalhou = true;
     otaPendenteValidacao = false;
   }
 }
