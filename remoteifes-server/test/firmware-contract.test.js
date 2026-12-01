@@ -374,6 +374,24 @@ test("the IR receiver is switched only on a change of state, and its GPIO interr
   assert.match(captura, /doc\.overflowed\(\) \|\| serializeJson\(doc, saida\) != measureJson\(doc\)/);
 });
 
+test("a transmission during capture pauses the receiver instead of freeing and reallocating its timer", () => {
+  assert.match(bloco("void pausarReceptorIr"), /if \(receptorIrLigado\) irrecv\.pause\(\);/);
+  assert.match(bloco("void retomarReceptorIr"), /if \(receptorIrLigado\) irrecv\.resume\(\);/);
+  assert.equal((ino.match(/pausarReceptorIr\(\);\s*send(RawIR|KnownACState)\(/g) || []).length, 3, "send_raw, send_known_state and the local failsafe pause around the send");
+  assert.doesNotMatch(ino, /desligarReceptorIr\(\);\s*send(RawIR|KnownACState)\(/);
+  const captura = bloco("void handleIRCapture");
+  assert.doesNotMatch(captura, /getCorrectedRawLength/, "the array is sized from the entries the loop writes");
+});
+
+test("a pending OTA image never formats LittleFS and is confirmed only when the boot slot accepts it", () => {
+  const setup = bloco("void setup");
+  assert.ok(setup.indexOf("otaPendenteValidacao = true") < setup.indexOf("LittleFS.begin("), "the OTA state is read before mounting");
+  assert.match(setup, /littleFsOk = LittleFS\.begin\(!otaPendenteValidacao\);/);
+  const validar = bloco("void verificarValidacaoOta");
+  assert.match(validar, /if \(confirmacao == ESP_OK\) \{[^}]*otaPendenteValidacao = false;\s*reportarOtaValidado\(\);/);
+  assert.equal((validar.match(/reportarOtaValidado\(\)/g) || []).length, 1);
+});
+
 test("Arduino diagnostics stay at level 1 on core 3, whose build script defines level 0 after the project's flags", () => {
   assert.match(platformio, /build_unflags =\s*\n\s*-DCORE_DEBUG_LEVEL=0\b/);
   assert.match(platformio, /build_flags =\s*\n\s*-DCORE_DEBUG_LEVEL=1\b/);

@@ -316,6 +316,8 @@ void sairModoClone();
 void descartarCapturaSemMemoria(const String& protocolName);
 void ligarReceptorIr();
 void desligarReceptorIr();
+void pausarReceptorIr();
+void retomarReceptorIr();
 void iniciarAvisoBuzzer();
 void avisarAntesDoIr();
 void atualizarBuzzer();
@@ -355,11 +357,6 @@ void setup() {
   motivoReinicio = textoMotivoReinicio(esp_reset_reason());
   Serial.printf("Motivo do reinicio: %s\n", motivoReinicio);
 
-  littleFsOk = LittleFS.begin(true);
-  if (!littleFsOk) {
-    Serial.println("Falha ao montar LittleFS.");
-  }
-
   const esp_partition_t* particaoAtual = esp_ota_get_running_partition();
   esp_ota_img_states_t estadoOta;
   if (particaoAtual && esp_ota_get_state_partition(particaoAtual, &estadoOta) == ESP_OK
@@ -367,6 +364,11 @@ void setup() {
     otaPendenteValidacao = true;
     otaValidacaoLimite = millis() + OTA_SELFTEST_TIMEOUT_MS;
     Serial.println("Firmware recem-instalado aguardando autovalidacao (rollback automatico se falhar).");
+  }
+
+  littleFsOk = LittleFS.begin(!otaPendenteValidacao);
+  if (!littleFsOk) {
+    Serial.println("Falha ao montar LittleFS.");
   }
 
   aht10Presente = iniciarAht10();
@@ -1080,7 +1082,7 @@ void processarComandoServidor(uint8_t* payload, size_t length) {
       return;
     }
 
-    if (isCapturing) desligarReceptorIr();
+    if (isCapturing) pausarReceptorIr();
     sendRawIR(rawData, i, carrierHz / 1000);
     delete[] rawData;
     definirFailsafeLatch(false);
@@ -1092,7 +1094,7 @@ void processarComandoServidor(uint8_t* payload, size_t length) {
     ultimoComando.timestampMs = millis();
 
     reportComando("controle_raw", "carrier_hz=" + String(carrierHz));
-    if (isCapturing) ligarReceptorIr();
+    if (isCapturing) retomarReceptorIr();
   } else if (strcmp(tipo, "send_known_state") == 0) {
     int protocolo = doc["protocol"] | -1;
     float temp = doc["temp"] | 24.0;
@@ -1122,7 +1124,7 @@ void processarComandoServidor(uint8_t* payload, size_t length) {
         enviarStatusFailsafe();
         return;
       }
-      if (isCapturing) desligarReceptorIr();
+      if (isCapturing) pausarReceptorIr();
       sendKnownACState((decode_type_t)protocolo, temp, power, turbo, fan, swing);
       lastKnownPower = power;
       powerConhecido = true;
@@ -1142,7 +1144,7 @@ void processarComandoServidor(uint8_t* payload, size_t length) {
       reportComando("controle_nativo", "protocolo=" + String(protocolo) + ";temp=" + String(temp, 1) + ";power=" + String(power ? "on" : "off") + ";turbo=" + String(turbo ? "on" : "off") + (fan.length() ? (";fan=" + fan) : ""));
       lastTelemetryWs = millis();
       enviarTelemetriaWs();
-      if (isCapturing) ligarReceptorIr();
+      if (isCapturing) retomarReceptorIr();
     }
   } else if (strcmp(tipo, "failsafe_raw_set") == 0) {
     aplicarFailsafeDoServidor(doc);
@@ -1339,7 +1341,15 @@ void handleIRCapture() {
     return;
   }
 
-  uint16_t length = getCorrectedRawLength(&results);
+  uint16_t length = 0;
+  for (uint16_t i = 1; i < results.rawlen; i++) {
+    uint32_t usecs = results.rawbuf[i] * kRawTick;
+    while (usecs > UINT16_MAX) {
+      length += 2;
+      usecs -= UINT16_MAX;
+    }
+    length++;
+  }
   uint16_t* rawArray = new (std::nothrow) uint16_t[length];
   if (!rawArray) {
     descartarCapturaSemMemoria(protocolName);
@@ -1395,6 +1405,14 @@ void desligarReceptorIr() {
   irrecv.pause();
   irrecv.disableIRIn();
   receptorIrLigado = false;
+}
+
+void pausarReceptorIr() {
+  if (receptorIrLigado) irrecv.pause();
+}
+
+void retomarReceptorIr() {
+  if (receptorIrLigado) irrecv.resume();
 }
 
 bool moduloClonador() {
@@ -1661,9 +1679,9 @@ bool transmitirFailsafeSalvo() {
     return false;
   }
   bool retomarCaptura = isCapturing && runtimeMode == RUNTIME_CONFIG_CLONE;
-  if (retomarCaptura) desligarReceptorIr();
+  if (retomarCaptura) pausarReceptorIr();
   sendRawIR(rawData, length, failsafeCarrierHzSalvo() / 1000);
-  if (retomarCaptura) ligarReceptorIr();
+  if (retomarCaptura) retomarReceptorIr();
   delete[] rawData;
   lastKnownPower = false;
   powerConhecido = true;
@@ -1969,12 +1987,18 @@ void reportComando(const String& cmd, const String& valor) {
 void verificarValidacaoOta() {
   bool nucleoOk = littleFsOk && canalServidorAberto() && (meshNoAtivo() || WiFi.status() == WL_CONNECTED);
   if (nucleoOk) {
-    if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
+    esp_err_t confirmacao = esp_ota_mark_app_valid_cancel_rollback();
+    if (confirmacao == ESP_OK) {
       Serial.println("Autovalidacao OK: novo firmware confirmado.");
+      otaPendenteValidacao = false;
+      reportarOtaValidado();
+      return;
     }
-    otaPendenteValidacao = false;
-    reportarOtaValidado();
-    return;
+    static bool falhaDeConfirmacaoRelatada = false;
+    if (!falhaDeConfirmacaoRelatada) {
+      Serial.printf("Autovalidacao: falha ao confirmar o firmware (%d).\n", confirmacao);
+      falhaDeConfirmacaoRelatada = true;
+    }
   }
   if ((long)(millis() - otaValidacaoLimite) >= 0) {
     Serial.println("Autovalidacao falhou dentro do prazo: revertendo para o firmware anterior.");
@@ -2122,8 +2146,14 @@ void executarOtaPendente() {
 
   mbedtls_md_context_t sha;
   mbedtls_md_init(&sha);
-  mbedtls_md_setup(&sha, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0);
-  mbedtls_md_starts(&sha);
+  if (mbedtls_md_setup(&sha, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0) != 0 || mbedtls_md_starts(&sha) != 0) {
+    Update.abort();
+    http.end();
+    mbedtls_md_free(&sha);
+    otaEmAndamento = false;
+    reportarOtaResultado(false, "sem memoria para o hash da OTA");
+    return;
+  }
 
   WiFiClient* stream = http.getStreamPtr();
   uint8_t* buffer = (uint8_t*)malloc(OTA_BUFFER_BYTES);
