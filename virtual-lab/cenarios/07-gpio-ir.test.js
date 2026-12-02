@@ -284,8 +284,17 @@ cenario("Clonadora: capturas e paradas repetidas e testes de envio durante a cap
   exigido: ["cada RAW de teste é transmitido", "a captura volta a iniciar depois das paradas repetidas", "o modo clone encerra e a operação volta", "se o emulador entrega um quadro ao receptor antes dos envios: depois dos envios o receptor relata o sinal do GPIO 15, parado não relata nada e, reiniciado, relata de novo"],
   proibido: ["reinício", "abort, assert ou corrupção de heap", "sessão com o servidor perdida"],
   recuperacao: "a captura inicia de novo depois das paradas",
-}, async (lab) => {
-  const { placa, sala, via } = await lab.placaEmOperacao();
+}, async (lab, ignorar) => {
+  const { placa, sala, via, estado } = await lab.placaEmOperacao();
+  const versao = estado.dispositivo.fwVersao;
+  const partes = /^(\d+)\.(\d+)\.\d+$/.exec(versao);
+  assert.ok(partes, "the connected board reports a numeric firmware version");
+  const [maior, menor] = partes.slice(1).map(Number);
+  if (maior < 4 || (maior === 4 && menor < 6)) {
+    ignorar(`Firmware ${versao} em execução. A correção do ciclo do receptor IR exige 4.6.0 ou posterior.`);
+    return;
+  }
+
   const desde = placa.marca();
   const sessoes = via.conexoesDo("ws").length;
   const pedir = async (metodo, rota, corpo) => {

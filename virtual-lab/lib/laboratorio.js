@@ -409,7 +409,7 @@ class Laboratorio {
     this.observado[chave] = valor;
   }
 
-  async fechar(erro) {
+  async fechar(erro, motivoIgnorado) {
     for (const i of this.intermediarios) await i.encerrar().catch(() => {});
     for (const [n, p] of this.placas.entries()) {
       await p.encerrar().catch(() => {});
@@ -421,8 +421,9 @@ class Laboratorio {
     for (const a of this.arquivos) removerSeguro(a);
     const registro = {
       ...this.meta,
-      resultado: erro ? "falhou" : "passou",
+      resultado: erro ? "falhou" : motivoIgnorado ? "ignorado" : "passou",
       erro: erro ? redigir(erro.stack || erro.message) : null,
+      ...(motivoIgnorado && !erro ? { motivoIgnorado: redigir(motivoIgnorado) } : {}),
       observado: JSON.parse(redigir(JSON.stringify(this.observado, (k, v) => (typeof v === "bigint" ? v.toString() : v)))),
       duracaoS: Math.round((Date.now() - this.inicio) / 1000),
       emulador: this.emulador ? this.emulador.versao : null,
@@ -437,20 +438,23 @@ class Laboratorio {
 
 /**
  * Declares a scenario. `meta` states the fault test up front (inicial, falha, exigido, proibido,
- * recuperacao); `corpo(lab)` drives it and asserts. Evidence is written whether it passes or not.
+ * recuperacao); `corpo(lab, ignorar)` drives it and asserts. Evidence records a skip if the body calls
+ * `ignorar(motivo)` and returns.
  */
 function cenario(nome, meta, corpo, { timeout = 30 * 60 * 1000, skip = false } = {}) {
-  test(nome, { timeout, skip }, async () => {
+  test(nome, { timeout, skip }, async (t) => {
     const lab = await Laboratorio.abrir({ cenario: nome, ...meta });
     let falha = null;
+    let motivoIgnorado = null;
     try {
-      await corpo(lab);
+      await corpo(lab, (motivo) => { motivoIgnorado = motivo; });
     } catch (erro) {
       falha = erro;
       throw erro;
     } finally {
-      await lab.fechar(falha);
+      await lab.fechar(falha, motivoIgnorado);
     }
+    if (motivoIgnorado) t.skip(motivoIgnorado);
   });
 }
 

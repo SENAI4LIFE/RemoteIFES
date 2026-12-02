@@ -361,14 +361,14 @@ void setup() {
 
   const esp_partition_t* particaoAtual = esp_ota_get_running_partition();
   esp_ota_img_states_t estadoOta;
-  if (particaoAtual && esp_ota_get_state_partition(particaoAtual, &estadoOta) == ESP_OK
-      && estadoOta == ESP_OTA_IMG_PENDING_VERIFY) {
+  const bool estadoOtaConhecido = particaoAtual && esp_ota_get_state_partition(particaoAtual, &estadoOta) == ESP_OK;
+  if (estadoOtaConhecido && estadoOta == ESP_OTA_IMG_PENDING_VERIFY) {
     otaPendenteValidacao = true;
     otaValidacaoLimite = millis() + OTA_SELFTEST_TIMEOUT_MS;
     Serial.println("Firmware recem-instalado aguardando autovalidacao (rollback automatico se falhar).");
   }
 
-  littleFsOk = LittleFS.begin(!otaPendenteValidacao);
+  littleFsOk = LittleFS.begin(estadoOtaConhecido && !otaPendenteValidacao);
   if (!littleFsOk) {
     Serial.println("Falha ao montar LittleFS.");
   }
@@ -466,6 +466,7 @@ void loop() {
   }
 
   if (apModeActive) {
+    if (otaPendenteValidacao) verificarValidacaoOta();
     if (reinicioAgendadoEm != 0 && (long)(millis() - reinicioAgendadoEm) >= 0) ESP.restart();
     return;
   }
@@ -1988,12 +1989,23 @@ void reportComando(const String& cmd, const String& valor) {
 }
 
 void verificarValidacaoOta() {
+  const unsigned long agora = millis();
+  if ((long)(agora - otaValidacaoLimite) >= 0) {
+    Serial.println("Autovalidacao falhou dentro do prazo: revertendo para o firmware anterior.");
+    esp_err_t r = esp_ota_mark_app_invalid_rollback_and_reboot();
+    Serial.printf("Rollback indisponivel (%d): seguindo com a imagem atual, ja verificada por hash.\n", r);
+    esp_ota_mark_app_valid_cancel_rollback();
+    otaAutovalidacaoFalhou = true;
+    otaPendenteValidacao = false;
+    return;
+  }
+
   bool nucleoOk = littleFsOk && canalServidorAberto() && (meshNoAtivo() || WiFi.status() == WL_CONNECTED);
   static unsigned long ultimaConfirmacaoTentada = 0;
   static bool confirmacaoTentada = false;
-  if (nucleoOk && (!confirmacaoTentada || millis() - ultimaConfirmacaoTentada >= OTA_CONFIRMACAO_INTERVALO_MS)) {
+  if (nucleoOk && (!confirmacaoTentada || agora - ultimaConfirmacaoTentada >= OTA_CONFIRMACAO_INTERVALO_MS)) {
     confirmacaoTentada = true;
-    ultimaConfirmacaoTentada = millis();
+    ultimaConfirmacaoTentada = agora;
     esp_err_t confirmacao = esp_ota_mark_app_valid_cancel_rollback();
     if (confirmacao == ESP_OK) {
       Serial.println("Autovalidacao OK: novo firmware confirmado.");
@@ -2006,14 +2018,6 @@ void verificarValidacaoOta() {
       Serial.printf("Autovalidacao: falha ao confirmar o firmware (%d).\n", confirmacao);
       falhaDeConfirmacaoRelatada = true;
     }
-  }
-  if ((long)(millis() - otaValidacaoLimite) >= 0) {
-    Serial.println("Autovalidacao falhou dentro do prazo: revertendo para o firmware anterior.");
-    esp_err_t r = esp_ota_mark_app_invalid_rollback_and_reboot();
-    Serial.printf("Rollback indisponivel (%d): seguindo com a imagem atual, ja verificada por hash.\n", r);
-    esp_ota_mark_app_valid_cancel_rollback();
-    otaAutovalidacaoFalhou = true;
-    otaPendenteValidacao = false;
   }
 }
 

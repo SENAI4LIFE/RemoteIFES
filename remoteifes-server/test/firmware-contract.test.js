@@ -188,6 +188,15 @@ test("a new OTA image stays pending until the firmware's own boot validation acc
   assert.match(ino, /const unsigned long OTA_SELFTEST_TIMEOUT_MS = 90000;/);
 });
 
+test("the OTA self-test runs before the setup AP loop returns", () => {
+  assert.match(bloco("void loop"), /if \(apModeActive\) \{\s*if \(otaPendenteValidacao\) verificarValidacaoOta\(\);[^}]*\breturn;/);
+});
+
+test("an expired OTA self-test rolls back before a late connection can confirm the image", () => {
+  const validar = bloco("void verificarValidacaoOta");
+  assert.match(validar, /^[^{]*\{\s*const unsigned long agora = millis\(\);\s*if \(\(long\)\(agora - otaValidacaoLimite\) >= 0\) \{[^}]*esp_ota_mark_app_invalid_rollback_and_reboot\(\);[^}]*\breturn;\s*\}\s*bool nucleoOk =/);
+});
+
 test("the role comes from the server: only the cloner enters clone or capture mode and the role is not persisted", () => {
   assert.match(ino, /strcmp\(tipo, "device_role"\) == 0/);
   assert.match(ino, /strcmp\(tipo, "enter_clone"\) == 0/);
@@ -383,14 +392,18 @@ test("a transmission during capture pauses the receiver instead of freeing and r
   assert.doesNotMatch(captura, /getCorrectedRawLength/, "the array is sized from the entries the loop writes");
 });
 
-test("a pending OTA image never formats LittleFS and is confirmed only when the boot slot accepts it", () => {
+test("LittleFS only allows formatting with a known, non-pending OTA state", () => {
   const setup = bloco("void setup");
   assert.ok(setup.indexOf("otaPendenteValidacao = true") < setup.indexOf("LittleFS.begin("), "the OTA state is read before mounting");
-  assert.match(setup, /littleFsOk = LittleFS\.begin\(!otaPendenteValidacao\);/);
+  assert.match(setup, /const bool estadoOtaConhecido = particaoAtual && esp_ota_get_state_partition\(particaoAtual, &estadoOta\) == ESP_OK;/);
+  assert.match(setup, /littleFsOk = LittleFS\.begin\(estadoOtaConhecido && !otaPendenteValidacao\);/);
+});
+
+test("a pending OTA image is confirmed only when the boot slot accepts it", () => {
   const validar = bloco("void verificarValidacaoOta");
   assert.match(validar, /if \(confirmacao == ESP_OK\) \{[^}]*otaPendenteValidacao = false;\s*reportarOtaValidado\(\);/);
   assert.equal((validar.match(/reportarOtaValidado\(\)/g) || []).length, 1);
-  assert.match(validar, /millis\(\) - ultimaConfirmacaoTentada >= OTA_CONFIRMACAO_INTERVALO_MS/, "a failed confirmation is retried at an interval, not on every loop");
+  assert.match(validar, /agora - ultimaConfirmacaoTentada >= OTA_CONFIRMACAO_INTERVALO_MS/, "a failed confirmation is retried at an interval, not on every loop");
   assert.match(validar, /otaAutovalidacaoFalhou = true;\s*otaPendenteValidacao = false;/, "the no-rollback fallback is not reported as a validated update");
   assert.match(bloco("void reportarOtaValidado"), /^[^{]*\{\s*if \(otaAutovalidacaoFalhou\) return;/);
 });
