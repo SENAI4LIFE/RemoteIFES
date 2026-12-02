@@ -1149,7 +1149,7 @@ O vínculo gravado aparece em todas as sessões administrativas abertas **sem re
 
 ## Atualização de Firmware por OTA (ESP32)
 
-O firmware é atualizado pela rede no modelo **A/B com reversão automática**: a imagem nova vai para o slot ocioso e só vira o slot de boot depois de conferida por hash. O autoteste exige LittleFS montado e conexão com o servidor antes do prazo de 90 s, que corre mesmo no AP de configuração. Ao atingir o prazo, a placa tenta voltar à versão anterior. Uma imagem pendente, ou cujo estado OTA não pôde ser lido, monta o LittleFS sem permitir formatação em caso de falha.
+O firmware é atualizado pela rede no modelo **A/B com reversão automática**: a imagem nova vai para o slot ocioso e só vira o slot de boot depois de conferida por hash. O autoteste exige LittleFS montado e conexão com o servidor antes do prazo de 90 s, que corre mesmo no AP de configuração. Ao atingir o prazo, a placa tenta voltar à versão anterior. Uma imagem pendente monta o LittleFS sem permitir formatação em caso de falha.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/composed/esp32-ota-dark.png">

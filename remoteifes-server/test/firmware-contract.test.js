@@ -392,11 +392,10 @@ test("a transmission during capture pauses the receiver instead of freeing and r
   assert.doesNotMatch(captura, /getCorrectedRawLength/, "the array is sized from the entries the loop writes");
 });
 
-test("LittleFS only allows formatting with a known, non-pending OTA state", () => {
+test("a pending OTA image never formats LittleFS", () => {
   const setup = bloco("void setup");
   assert.ok(setup.indexOf("otaPendenteValidacao = true") < setup.indexOf("LittleFS.begin("), "the OTA state is read before mounting");
-  assert.match(setup, /const bool estadoOtaConhecido = particaoAtual && esp_ota_get_state_partition\(particaoAtual, &estadoOta\) == ESP_OK;/);
-  assert.match(setup, /littleFsOk = LittleFS\.begin\(estadoOtaConhecido && !otaPendenteValidacao\);/);
+  assert.match(setup, /littleFsOk = LittleFS\.begin\(!otaPendenteValidacao\);/);
 });
 
 test("a pending OTA image is confirmed only when the boot slot accepts it", () => {

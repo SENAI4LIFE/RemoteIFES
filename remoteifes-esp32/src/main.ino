@@ -361,14 +361,14 @@ void setup() {
 
   const esp_partition_t* particaoAtual = esp_ota_get_running_partition();
   esp_ota_img_states_t estadoOta;
-  const bool estadoOtaConhecido = particaoAtual && esp_ota_get_state_partition(particaoAtual, &estadoOta) == ESP_OK;
-  if (estadoOtaConhecido && estadoOta == ESP_OTA_IMG_PENDING_VERIFY) {
+  if (particaoAtual && esp_ota_get_state_partition(particaoAtual, &estadoOta) == ESP_OK
+      && estadoOta == ESP_OTA_IMG_PENDING_VERIFY) {
     otaPendenteValidacao = true;
     otaValidacaoLimite = millis() + OTA_SELFTEST_TIMEOUT_MS;
     Serial.println("Firmware recem-instalado aguardando autovalidacao (rollback automatico se falhar).");
   }
 
-  littleFsOk = LittleFS.begin(estadoOtaConhecido && !otaPendenteValidacao);
+  littleFsOk = LittleFS.begin(!otaPendenteValidacao);
   if (!littleFsOk) {
     Serial.println("Falha ao montar LittleFS.");
   }
