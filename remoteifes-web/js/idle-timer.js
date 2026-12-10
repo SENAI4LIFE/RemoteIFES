@@ -7,6 +7,7 @@ const IdleTimer = {
   intervalId: null,
   pingPendente: null,
   ultimoPingMs: 0,
+  ultimaAtividadeMs: 0,
   _elementoAnterior: null,
   _canal: typeof BroadcastChannel === "function" ? new BroadcastChannel("remoteifes-sessao") : null,
   _chaveSincronizacao: "remoteifes_sessao_sync",
@@ -67,6 +68,7 @@ const IdleTimer = {
   },
 
   _registrarAtividade() {
+    this.ultimaAtividadeMs = Date.now();
     if (!this.ativo || this.avisoMostrado || this.pingPendente) return;
     const espera = Math.max(0, 15000 - (Date.now() - this.ultimoPingMs));
     this.pingPendente = setTimeout(async () => {
@@ -89,7 +91,10 @@ const IdleTimer = {
     if (restanteMs <= 0) {
       this._compartilhar({ tipo: "expirada" });
       this.parar();
-      window.dispatchEvent(new CustomEvent("app:sessao-expirada", { detail: { inatividade: true } }));
+      // The deadline is the earlier of inactivity and the absolute session limit: with activity in
+      // the last minute it was the absolute limit, not inactivity.
+      const inatividade = Date.now() - (this.ultimaAtividadeMs || 0) > 60000;
+      window.dispatchEvent(new CustomEvent("app:sessao-expirada", { detail: { inatividade } }));
       return;
     }
     // With remembered access the session is renewed on expiry, so there is nothing to warn about.

@@ -53,8 +53,16 @@ function emitir(usuario) {
 // Revoking an access also ends the sessions it opened, so a copied credential detected on reuse
 // does not leave the session it already obtained alive.
 function revogarPorId(id) {
-  db.prepare(`UPDATE acessos_lembrados SET revogadoEm = datetime('now') WHERE id = ? AND revogadoEm IS NULL`).run(id);
-  db.prepare(`UPDATE sessoes SET logout = datetime('now') WHERE acessoLembradoId = ? AND logout IS NULL`).run(id);
+  const emTransacao = db.isTransaction;
+  if (!emTransacao) db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare(`UPDATE acessos_lembrados SET revogadoEm = datetime('now') WHERE id = ? AND revogadoEm IS NULL`).run(id);
+    db.prepare(`UPDATE sessoes SET logout = datetime('now') WHERE acessoLembradoId = ? AND logout IS NULL`).run(id);
+    if (!emTransacao) db.exec("COMMIT");
+  } catch (erro) {
+    if (!emTransacao) db.exec("ROLLBACK");
+    throw erro;
+  }
 }
 
 function expirado(linha, agora = Date.now()) {

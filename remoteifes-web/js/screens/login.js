@@ -124,7 +124,9 @@ async function restaurarSessaoSalva() {
     let resp = await Api.me();
     while (resp.semResposta && !state.usuario && Api.obterToken() === token) {
       await new Promise((resolve) => setTimeout(resolve, espera));
-      if (state.usuario || Api.obterToken() !== token) return false;
+      if (state.usuario || (Api.temTokenSalvo() && Api.obterToken() !== token)) return false;
+      // The WebSocket's 4001 cleared the token during the wait: go on to the remembered access.
+      if (!Api.temTokenSalvo()) break;
       espera = Math.min(15000, espera * 2);
       if (ServerStatus.estaConectado()) resp = await Api.me();
     }
@@ -258,10 +260,13 @@ let retomadaPendente = null;
 function aguardarRetomadaComAcessoLembrado() {
   if (retomadaPendente) return;
   const eventosDocumento = ["pointerdown", "keydown", "touchstart"];
-  const retomar = () => {
+  const retomar = async () => {
     if (document.visibilityState !== "visible") return;
     cancelarRetomada();
-    if (!state.usuario && Api.temAcessoLembrado()) restaurarSessaoSalva();
+    if (state.usuario || !Api.temAcessoLembrado()) return;
+    const entrou = await restaurarSessaoSalva();
+    // A temporary refusal (maintenance, rate limit) keeps the access: wait for the next touch.
+    if (!entrou && !state.usuario && Api.temAcessoLembrado()) aguardarRetomadaComAcessoLembrado();
   };
   const cancelarRetomada = () => {
     eventosDocumento.forEach((evento) => document.removeEventListener(evento, retomar, true));

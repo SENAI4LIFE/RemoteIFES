@@ -83,6 +83,7 @@ test("after inactivity the app waits for the user, then enters without the passw
   let renovacoes = 0;
   page.on("request", (pedido) => { if (pedido.url().endsWith("/login/lembrado")) renovacoes += 1; });
   await page.evaluate(() => {
+    IdleTimer.ultimaAtividadeMs = Date.now() - 120000;
     IdleTimer.prazoServidorMs = IdleTimer._agoraServidor() - 1;
     IdleTimer._checar();
   });
@@ -95,6 +96,20 @@ test("after inactivity the app waits for the user, then enters without the passw
   await expect(page.locator("#mainApp")).toBeVisible({ timeout: 15_000 });
   expect(renovacoes).toBe(1);
   expect((await lerLocal(page)).token).not.toBe(antes.token);
+});
+
+test("reaching the absolute session limit while in use renews in place", async ({ page, context }) => {
+  await comoAplicativo(context);
+  await entrarNoAplicativo(page);
+  const antes = await lerLocal(page);
+  await page.evaluate(() => {
+    IdleTimer.ultimaAtividadeMs = Date.now();
+    IdleTimer.prazoServidorMs = IdleTimer._agoraServidor() - 1;
+    IdleTimer._checar();
+  });
+  await expect.poll(async () => (await lerLocal(page)).token).not.toBe(antes.token);
+  await expect(page.locator("#mainApp")).toBeVisible();
+  await expect(page.locator("#screen-portal")).toBeHidden();
 });
 
 test("a manual logout forgets the device here and on the server", async ({ page, context, request }) => {
