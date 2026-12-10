@@ -4,7 +4,7 @@ const salasService = require("../services/salasService");
 const configuracoesService = require("../services/configuracoesService");
 const { gerarToken, validarToken, removerToken } = require("../services/tokenService");
 const { exigirLogin } = require("../middlewares/auth");
-const { limitarLogin, loginOcupado } = require("../utils/rateLimiter");
+const { limitarLogin, loginOcupado, criarLimitador } = require("../utils/rateLimiter");
 const logger = require("../utils/logger");
 const senhas = require("../utils/senhas");
 const acessoLembrado = require("../services/acessoLembradoService");
@@ -49,9 +49,9 @@ async function autenticar(req, res) {
   res.json(resposta);
 }
 
-function respostaDeSessao(registro) {
+function respostaDeSessao(registro, { acessoLembradoId = null } = {}) {
   const isAdmin = registro.nivel >= usuariosService.NIVEL_ADMIN;
-  const token = gerarToken(registro.id);
+  const token = gerarToken(registro.id, { acessoLembradoId });
   const sessao = validarToken(token, { atualizarUso: false });
   const config = configuracoesService.obter();
   return {
@@ -75,8 +75,14 @@ function respostaDeSessao(registro) {
 
 // Opens a new session from a remembered access of the mobile app, without the password. The same
 // per-address limiter as /login counts every refusal, so the endpoint cannot be used to guess
-// credentials faster than passwords.
-router.post("/login/lembrado", limitarLogin({ janelaMs: 15 * 60 * 1000, maxTentativas: 20 }, entrarComAcessoLembrado));
+// credentials faster than passwords; a per-device budget also bounds accepted exchanges (each one
+// opens a session), with a wider per-address ceiling for devices sharing a campus NAT.
+const limitarAcessoLembrado = criarLimitador({
+  janelaMs: 15 * 60 * 1000,
+  maxTentativas: 30,
+  chave: (req) => acessoLembrado.seletorDe(req.body && req.body.acessoLembrado),
+});
+router.post("/login/lembrado", limitarAcessoLembrado, limitarLogin({ janelaMs: 15 * 60 * 1000, maxTentativas: 20 }, entrarComAcessoLembrado));
 
 async function entrarComAcessoLembrado(req, res) {
   res.set("Cache-Control", "no-store");
@@ -84,24 +90,27 @@ async function entrarComAcessoLembrado(req, res) {
   if (typeof credencial !== "string" || !credencial) {
     return res.status(400).json({ ok: false, erro: "acesso lembrado ausente" });
   }
-  const troca = acessoLembrado.trocar(credencial);
+  // Maintenance is checked before rotating: the device keeps its credential untouched.
+  const troca = acessoLembrado.trocar(credencial, {
+    podeAbrir: (usuario) => usuario.nivel >= usuariosService.NIVEL_ADMIN || !configuracoesService.modoManutencaoAtivo(),
+  });
   if (troca.motivo === "concorrente") {
     res.set("Retry-After", "1");
     return res.status(503).json({ ok: false, erro: "tente novamente" });
   }
+  if (troca.motivo === "recusada") {
+    return res.status(503).json({ ok: false, erro: "sistema em manutenção: apenas administradores podem entrar no momento", manutencao: true });
+  }
   if (!troca.usuario) {
     return res.status(401).json({ ok: false, erro: "acesso lembrado inválido ou expirado: entre com usuário e senha", acessoLembradoInvalido: true });
   }
-  const registro = troca.usuario;
-  if (registro.nivel < usuariosService.NIVEL_ADMIN && configuracoesService.modoManutencaoAtivo()) {
-    return res.status(503).json({ ok: false, erro: "sistema em manutenção: apenas administradores podem entrar no momento", manutencao: true, acessoLembrado: troca.credencial });
-  }
-  return res.json({ ...respostaDeSessao(registro), acessoLembrado: troca.credencial });
+  return res.json({ ...respostaDeSessao(troca.usuario, { acessoLembradoId: troca.acessoId }), acessoLembrado: troca.credencial });
 }
 
 // Explicit logout in the app: forgets the remembered access even when the session already
 // expired, so it does not require a valid session token.
-router.post("/login/lembrado/revogar", (req, res) => {
+const limitarRevogacao = criarLimitador({ janelaMs: 15 * 60 * 1000, maxTentativas: 60 });
+router.post("/login/lembrado/revogar", limitarRevogacao, (req, res) => {
   const credencial = req.body && req.body.acessoLembrado;
   if (typeof credencial === "string") acessoLembrado.revogar(credencial);
   res.set("Cache-Control", "no-store");

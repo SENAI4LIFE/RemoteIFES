@@ -317,6 +317,7 @@ function criarSchema() {
   migrarColunasProtocolosIr();
   migrarColunasMonitoramentoHoras();
   migrarColunasEspCredenciais();
+  migrarColunasSessoes();
   removerTabelasObsoletas();
   criarIndices();
 }
@@ -325,6 +326,13 @@ const MEDIDAS_MONITORAMENTO = [
   "rssMB", "cpuPercent", "carga1", "bancoMs", "bancoBytes", "walBytes",
   "discoLivreBytes", "discoTotalBytes", "espComMac", "espOnline", "espWs",
 ];
+
+// Session opened from a remembered access (acessoLembradoService): revoking the access also ends
+// the sessions it opened.
+function migrarColunasSessoes() {
+  const colunas = db.prepare(`PRAGMA table_info(sessoes)`).all().map((c) => c.name);
+  if (!colunas.includes("acessoLembradoId")) db.exec(`ALTER TABLE sessoes ADD COLUMN acessoLembradoId INTEGER`);
+}
 
 function migrarColunasEspCredenciais() {
   const colunas = db.prepare(`PRAGMA table_info(esp_credenciais)`).all().map((c) => c.name);
@@ -368,6 +376,7 @@ function criarIndices() {
     CREATE INDEX IF NOT EXISTS idx_sessoes_login ON sessoes(login);
     CREATE INDEX IF NOT EXISTS idx_sessoes_logout ON sessoes(logout);
     CREATE INDEX IF NOT EXISTS idx_acessos_lembrados_usuario ON acessos_lembrados(usuarioId);
+    CREATE INDEX IF NOT EXISTS idx_sessoes_acesso_lembrado ON sessoes(acessoLembradoId) WHERE acessoLembradoId IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_ag_execucoes_executado ON agendamentos_execucoes(executadoEm);
     CREATE INDEX IF NOT EXISTS idx_ag_execucoes_ag_tipo_data ON agendamentos_execucoes(agendamentoId, tipo, dataExecucao);
     CREATE INDEX IF NOT EXISTS idx_agendamentos_usuario_ativo ON agendamentos(usuarioId, ativo);

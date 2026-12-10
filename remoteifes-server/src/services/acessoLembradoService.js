@@ -50,8 +50,11 @@ function emitir(usuario) {
   return `${seletor}.${segredo}`;
 }
 
+// Revoking an access also ends the sessions it opened, so a copied credential detected on reuse
+// does not leave the session it already obtained alive.
 function revogarPorId(id) {
   db.prepare(`UPDATE acessos_lembrados SET revogadoEm = datetime('now') WHERE id = ? AND revogadoEm IS NULL`).run(id);
+  db.prepare(`UPDATE sessoes SET logout = datetime('now') WHERE acessoLembradoId = ? AND logout IS NULL`).run(id);
 }
 
 function expirado(linha, agora = Date.now()) {
@@ -61,10 +64,11 @@ function expirado(linha, agora = Date.now()) {
   return agora - usado > diasInatividade() * 86400000 || agora - criado > DIAS_MAXIMO * 86400000;
 }
 
-// Checks a credential and, if valid, rotates it. Returns { usuario, credencial } with the account
-// row and the new credential, or { motivo } when it is not accepted. The caller decides whether the
-// account may open a session now (maintenance mode) before issuing the session token.
-function trocar(credencial) {
+// Checks a credential and, if valid, rotates it. Returns { usuario, credencial, acessoId } with the
+// account row, the new credential and the access id for the session, or { motivo } when it is not
+// accepted. podeAbrir(usuario) lets the caller refuse a valid credential for now (maintenance mode)
+// without rotating it: { motivo: "recusada", usuario }.
+function trocar(credencial, { podeAbrir = () => true } = {}) {
   const partes = separar(credencial);
   if (!partes) return { motivo: "formato" };
   const linha = db.prepare(`SELECT * FROM acessos_lembrados WHERE seletor = ? AND revogadoEm IS NULL`).get(partes.seletor);
@@ -87,6 +91,7 @@ function trocar(credencial) {
     revogarPorId(linha.id);
     return { motivo: "conta" };
   }
+  if (!podeAbrir(usuario)) return { motivo: "recusada", usuario };
 
   // On the current secret, the current becomes the accepted previous one; on the previous secret
   // (the device missed the last answer), the previous one stays and the unseen secret is dropped.
@@ -97,7 +102,7 @@ function trocar(credencial) {
     WHERE id = ? AND revogadoEm IS NULL AND segredoHash = ?
   `).run(sha256(novoSegredo), atual ? linha.segredoHash : linha.segredoHashAnterior, linha.id, linha.segredoHash);
   if (resultado.changes !== 1) return { motivo: "concorrente" };
-  return { usuario, credencial: `${linha.seletor}.${novoSegredo}` };
+  return { usuario, credencial: `${linha.seletor}.${novoSegredo}`, acessoId: linha.id };
 }
 
 // Revokes the credential presented by the device itself (explicit logout). Possession of the
@@ -114,11 +119,18 @@ function revogar(credencial) {
 }
 
 function revogarDoUsuario(usuarioId) {
-  db.prepare(`UPDATE acessos_lembrados SET revogadoEm = datetime('now') WHERE usuarioId = ? AND revogadoEm IS NULL`).run(usuarioId);
+  const ids = db.prepare(`SELECT id FROM acessos_lembrados WHERE usuarioId = ? AND revogadoEm IS NULL`).all(usuarioId);
+  for (const { id } of ids) revogarPorId(id);
 }
 
 function apagarDoUsuario(usuarioId) {
   db.prepare(`DELETE FROM acessos_lembrados WHERE usuarioId = ?`).run(usuarioId);
+}
+
+// Selector of a well-formed credential, for per-device rate limiting; null otherwise.
+function seletorDe(credencial) {
+  const partes = separar(credencial);
+  return partes ? partes.seletor : null;
 }
 
 // Deletes rows that can no longer be used: revoked, or past either limit.
@@ -138,6 +150,7 @@ module.exports = {
   revogarDoUsuario,
   apagarDoUsuario,
   limparVencidos,
+  seletorDe,
   diasInatividade,
   DIAS_MAXIMO,
 };

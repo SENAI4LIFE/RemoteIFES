@@ -129,12 +129,43 @@ async function chamar(path, options = {}) {
   return data;
 }
 
-function revogarAcessoNoServidor(credencial) {
-  chamar("/login/lembrado/revogar", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ acessoLembrado: credencial }),
-  }).catch(() => {});
+// Revocations the server has not confirmed yet (no network at logout). The device already forgot
+// the access; the pending list only lets the server forget it too, on the next attempts.
+const CHAVE_REVOGACOES_PENDENTES = "remoteifes_acesso_lembrado_revogar";
+
+function lerRevogacoesPendentes() {
+  try {
+    const lista = JSON.parse(localStorage.getItem(CHAVE_REVOGACOES_PENDENTES) || "[]");
+    return Array.isArray(lista) ? lista.filter((c) => typeof c === "string") : [];
+  } catch (err) {
+    return [];
+  }
+}
+function gravarRevogacoesPendentes(lista) {
+  try {
+    if (lista.length) localStorage.setItem(CHAVE_REVOGACOES_PENDENTES, JSON.stringify(lista.slice(-5)));
+    else localStorage.removeItem(CHAVE_REVOGACOES_PENDENTES);
+  } catch (err) {}
+}
+
+async function revogarAcessoNoServidor(credencial) {
+  if (credencial && !lerRevogacoesPendentes().includes(credencial)) {
+    gravarRevogacoesPendentes([...lerRevogacoesPendentes(), credencial]);
+  }
+  for (const pendente of lerRevogacoesPendentes()) {
+    let resp;
+    try {
+      resp = await chamar("/login/lembrado/revogar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acessoLembrado: pendente }),
+      });
+    } catch (err) {
+      return;
+    }
+    if (!resp || !resp.ok) return;
+    gravarRevogacoesPendentes(lerRevogacoesPendentes().filter((c) => c !== pendente));
+  }
 }
 
 const Api = {
@@ -196,6 +227,10 @@ const Api = {
 
   temAcessoLembrado() {
     return !!lerAcessoLembrado();
+  },
+
+  enviarRevogacoesPendentes() {
+    if (lerRevogacoesPendentes().length) revogarAcessoNoServidor(null);
   },
 
   async login(usuario, senha, { lembrar = false } = {}) {

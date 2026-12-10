@@ -50,7 +50,28 @@ test("the app reopens a session ended on the server without asking for the passw
   expect(depois.lembrado).not.toBe(antes.lembrado);
 });
 
-test("inactivity expiry in the app renews the session in place, without a warning", async ({ page, context }) => {
+test("a session refused while the profile request is in flight still falls back to the remembered access", async ({ page, context, request }) => {
+  await comoAplicativo(context);
+  await entrarNoAplicativo(page);
+  const antes = await lerLocal(page);
+  // The status WebSocket opens with the still valid token; the session ends on the server only when
+  // the profile request is already on its way, so its 401 (or the socket's 4001) clears the token
+  // in the middle of the restoration.
+  let encerrou = false;
+  await page.route("**/me", async (rota) => {
+    if (!encerrou) {
+      encerrou = true;
+      await request.post(`${API_URL}/logout`, { headers: { Authorization: `Bearer ${antes.token}` } });
+    }
+    await rota.continue();
+  });
+  await page.reload();
+  await expect(page.locator("#mainApp")).toBeVisible({ timeout: 20_000 });
+  expect(encerrou).toBe(true);
+  expect((await lerLocal(page)).token).not.toBe(antes.token);
+});
+
+test("after inactivity the app waits for the user, then enters without the password", async ({ page, context }) => {
   await comoAplicativo(context);
   await entrarNoAplicativo(page);
   const antes = await lerLocal(page);
@@ -59,14 +80,21 @@ test("inactivity expiry in the app renews the session in place, without a warnin
     IdleTimer._checar();
   });
   await expect(page.locator("#idleModal")).toBeHidden();
+  let renovacoes = 0;
+  page.on("request", (pedido) => { if (pedido.url().endsWith("/login/lembrado")) renovacoes += 1; });
   await page.evaluate(() => {
     IdleTimer.prazoServidorMs = IdleTimer._agoraServidor() - 1;
     IdleTimer._checar();
   });
-  await expect.poll(async () => (await lerLocal(page)).token).not.toBe(antes.token);
-  await expect(page.locator("#mainApp")).toBeVisible();
-  await expect(page.locator("#screen-login")).toBeHidden();
-  await expect(page.locator("#accountSessionTimer")).toHaveText(/^\d{2}:\d{2}$/);
+  await expect(page.locator("#screen-portal")).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(renovacoes, "crossing the idle deadline alone does not renew").toBe(0);
+  expect((await lerLocal(page)).lembrado).toBe(antes.lembrado);
+
+  await page.mouse.click(5, 5);
+  await expect(page.locator("#mainApp")).toBeVisible({ timeout: 15_000 });
+  expect(renovacoes).toBe(1);
+  expect((await lerLocal(page)).token).not.toBe(antes.token);
 });
 
 test("a manual logout forgets the device here and on the server", async ({ page, context, request }) => {

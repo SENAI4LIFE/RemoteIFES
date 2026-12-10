@@ -113,6 +113,7 @@ function aplicarSessaoLogada(resp, { reconectarStatus = true } = {}) {
 }
 
 async function restaurarSessaoSalva() {
+  Api.enviarRevogacoesPendentes();
   if (state.usuario) return false;
   const abrirAjudaSemSessao = () => {
     if (typeof Router !== "undefined" && location.hash.startsWith("#/ajuda")) Router.restaurar();
@@ -127,16 +128,17 @@ async function restaurarSessaoSalva() {
       espera = Math.min(15000, espera * 2);
       if (ServerStatus.estaConectado()) resp = await Api.me();
     }
-    if (state.usuario || Api.obterToken() !== token) {
-      if (!Api.temTokenSalvo() && !Api.temAcessoLembrado()) abrirAjudaSemSessao();
-      return false;
-    }
-    if (resp.ok) {
+    if (state.usuario) return false;
+    // A different token means a login happened meanwhile. A missing one means the server refused
+    // the saved token (the 401 of /me or the WebSocket's 4001 cleared it): the remembered access
+    // below still applies.
+    if (Api.temTokenSalvo() && Api.obterToken() !== token) return false;
+    if (Api.obterToken() === token && resp.ok) {
       aplicarSessaoLogada(resp, { reconectarStatus: false });
       await abrirTelaAposEntrar();
       return true;
     }
-    if (resp.manutencao) await Api.logout();
+    if (Api.obterToken() === token && resp.manutencao) await Api.logout();
   }
   if (Api.temAcessoLembrado() && await entrarComAcessoLembrado()) return true;
   abrirAjudaSemSessao();
@@ -248,14 +250,55 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
 });
 
 let renovandoSessaoExpirada = false;
+let retomadaPendente = null;
 
-// Without a manual exit, a device with remembered access opens a new session in place of the
-// expired one and the user stays on the same screen. Otherwise, or if the server refuses the
+// After an inactivity expiry the app does not reopen a session by itself: an untouched app would
+// otherwise renew forever. It waits for the user (a touch, a key) or for the app coming back to the
+// foreground, and then enters with the remembered access.
+function aguardarRetomadaComAcessoLembrado() {
+  if (retomadaPendente) return;
+  const eventosDocumento = ["pointerdown", "keydown", "touchstart"];
+  const retomar = () => {
+    if (document.visibilityState !== "visible") return;
+    cancelarRetomada();
+    if (!state.usuario && Api.temAcessoLembrado()) restaurarSessaoSalva();
+  };
+  const cancelarRetomada = () => {
+    eventosDocumento.forEach((evento) => document.removeEventListener(evento, retomar, true));
+    document.removeEventListener("resume", retomar);
+    document.removeEventListener("visibilitychange", aoMudarVisibilidade);
+    retomadaPendente = null;
+  };
+  let estavaOculta = document.visibilityState !== "visible";
+  const aoMudarVisibilidade = () => {
+    if (document.visibilityState !== "visible") {
+      estavaOculta = true;
+      return;
+    }
+    if (estavaOculta) retomar();
+  };
+  eventosDocumento.forEach((evento) => document.addEventListener(evento, retomar, true));
+  document.addEventListener("resume", retomar);
+  document.addEventListener("visibilitychange", aoMudarVisibilidade);
+  retomadaPendente = cancelarRetomada;
+}
+
+// Without a manual exit, a device with remembered access opens a new session in place of one the
+// server ended (restart, 12 h limit) and the user stays on the same screen. An inactivity expiry
+// returns to the portal until the user comes back. Otherwise, or if the server refuses the
 // remembered access, the login screen comes back.
 window.addEventListener("app:sessao-expirada", async (evento) => {
   if (!state.usuario || renovandoSessaoExpirada) return;
   const manual = !!(evento.detail && evento.detail.manual);
+  const inatividade = !!(evento.detail && evento.detail.inatividade);
   if (!manual && Api.temAcessoLembrado()) {
+    if (inatividade) {
+      Api.logout();
+      realizarLogout();
+      Toast.aviso("Sessão encerrada por inatividade. Toque na tela para continuar.");
+      aguardarRetomadaComAcessoLembrado();
+      return;
+    }
     renovandoSessaoExpirada = true;
     const usuarioAtual = state.usuario;
     let resp;

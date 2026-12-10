@@ -16,9 +16,9 @@ function hashToken(token) {
   return crypto.createHash("sha256").update(String(token)).digest("hex");
 }
 
-function gerarToken(usuarioId) {
+function gerarToken(usuarioId, { acessoLembradoId = null } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
-  db.prepare(`INSERT INTO sessoes (token, usuarioId) VALUES (?, ?)`).run(hashToken(token), usuarioId);
+  db.prepare(`INSERT INTO sessoes (token, usuarioId, acessoLembradoId) VALUES (?, ?, ?)`).run(hashToken(token), usuarioId, acessoLembradoId);
   return token;
 }
 

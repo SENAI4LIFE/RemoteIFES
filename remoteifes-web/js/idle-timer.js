@@ -89,7 +89,7 @@ const IdleTimer = {
     if (restanteMs <= 0) {
       this._compartilhar({ tipo: "expirada" });
       this.parar();
-      window.dispatchEvent(new CustomEvent("app:sessao-expirada"));
+      window.dispatchEvent(new CustomEvent("app:sessao-expirada", { detail: { inatividade: true } }));
       return;
     }
     // With remembered access the session is renewed on expiry, so there is nothing to warn about.
@@ -121,7 +121,7 @@ const IdleTimer = {
   _receber(mensagem) {
     if (!mensagem || !this.ativo) return;
     if (mensagem.tipo === "prazo") this.sincronizar(mensagem, false);
-    if (mensagem.tipo === "expirada") window.dispatchEvent(new CustomEvent("app:sessao-expirada"));
+    if (mensagem.tipo === "expirada") window.dispatchEvent(new CustomEvent("app:sessao-expirada", { detail: { inatividade: true } }));
   },
 };
 

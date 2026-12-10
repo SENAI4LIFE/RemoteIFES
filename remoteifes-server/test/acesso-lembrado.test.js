@@ -181,9 +181,8 @@ test("malformed or unknown credentials are refused without a session", async () 
   assert.equal((await postar("/login/lembrado", { acessoLembrado: `${"a".repeat(32)}.${"b".repeat(64)}` })).status, 401);
 });
 
-test("maintenance refuses a regular user but keeps the rotated access", async (t) => {
-  const { usuario, id } = criarConta();
-  db.prepare("UPDATE usuarios SET nivel = 1, isAdmin = 0 WHERE id = ?").run(id);
+test("maintenance refuses a regular user without rotating the access", async (t) => {
+  const { usuario } = criarConta();
   const { acessoLembrado } = await entrarLembrando(usuario);
   const original = configuracoesService.modoManutencaoAtivo;
   configuracoesService.modoManutencaoAtivo = () => true;
@@ -192,7 +191,40 @@ test("maintenance refuses a regular user but keeps the rotated access", async (t
   const r = await postar("/login/lembrado", { acessoLembrado });
   assert.equal(r.status, 503);
   assert.equal(r.corpo.manutencao, true);
-  assert.ok(r.corpo.acessoLembrado);
+  assert.equal(r.corpo.acessoLembrado, undefined);
   configuracoesService.modoManutencaoAtivo = original;
-  assert.equal((await postar("/login/lembrado", { acessoLembrado: r.corpo.acessoLembrado })).status, 200);
+  assert.equal((await postar("/login/lembrado", { acessoLembrado })).status, 200);
+});
+
+test("revoking an access ends the sessions it opened, on reuse and on logout", async () => {
+  const roubo = criarConta();
+  const { acessoLembrado: a } = await entrarLembrando(roubo.usuario);
+  const legitimo = (await postar("/login/lembrado", { acessoLembrado: a })).corpo;
+  const sessaoLegitima = legitimo.token;
+  const atacante = await postar("/login/lembrado", { acessoLembrado: a });
+  assert.equal(atacante.status, 200, "the previous secret is still accepted once");
+  const c = (await postar("/login/lembrado", { acessoLembrado: atacante.corpo.acessoLembrado })).corpo.acessoLembrado;
+  assert.ok(c);
+  // The legitimate device presents its own (now older) secret: copy detected.
+  assert.equal((await postar("/login/lembrado", { acessoLembrado: legitimo.acessoLembrado })).status, 401);
+  assert.equal(await me(atacante.corpo.token), 401, "the session obtained with the copy ends");
+  assert.equal(await me(sessaoLegitima), 401);
+
+  const saida = criarConta();
+  const login = await entrarLembrando(saida.usuario);
+  const renovada = (await postar("/login/lembrado", { acessoLembrado: login.acessoLembrado })).corpo;
+  await postar("/login/lembrado/revogar", { acessoLembrado: renovada.acessoLembrado });
+  assert.equal(await me(renovada.token), 401);
+});
+
+test("accepted exchanges are bounded per device", async () => {
+  const { usuario } = criarConta();
+  let { acessoLembrado } = await entrarLembrando(usuario);
+  let ultimo;
+  for (let i = 0; i < 31; i += 1) {
+    ultimo = await postar("/login/lembrado", { acessoLembrado });
+    if (ultimo.status !== 200) break;
+    acessoLembrado = ultimo.corpo.acessoLembrado;
+  }
+  assert.equal(ultimo.status, 429);
 });

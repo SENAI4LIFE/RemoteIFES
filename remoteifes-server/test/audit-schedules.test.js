@@ -1,5 +1,10 @@
 process.env.NODE_ENV = "test";
 process.env.REMOTEIFES_DB_PATH = ":memory:";
+// These scenarios run the scheduler on fixed 2026 dates while SQLite's retention cutoffs follow the
+// real clock: keep the retention job from deleting the fixtures once those dates are 90 days old.
+process.env.RETENCAO_DIAS_AGENDAMENTOS = "36500";
+process.env.RETENCAO_DIAS_EXECUCOES = "36500";
+process.env.RETENCAO_DIAS_LOGS = "36500";
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
