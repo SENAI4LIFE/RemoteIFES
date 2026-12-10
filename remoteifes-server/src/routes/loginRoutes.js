@@ -7,6 +7,7 @@ const { exigirLogin } = require("../middlewares/auth");
 const { limitarLogin, loginOcupado } = require("../utils/rateLimiter");
 const logger = require("../utils/logger");
 const senhas = require("../utils/senhas");
+const acessoLembrado = require("../services/acessoLembradoService");
 
 const router = express.Router();
 
@@ -42,12 +43,18 @@ async function autenticar(req, res) {
     return res.status(503).json({ ok: false, erro: "sistema em manutenção: apenas administradores podem entrar no momento", manutencao: true });
   }
 
+  const resposta = respostaDeSessao(registro);
+  if (req.body.lembrar === true) resposta.acessoLembrado = acessoLembrado.emitir(registro);
+  res.set("Cache-Control", "no-store");
+  res.json(resposta);
+}
+
+function respostaDeSessao(registro) {
+  const isAdmin = registro.nivel >= usuariosService.NIVEL_ADMIN;
   const token = gerarToken(registro.id);
   const sessao = validarToken(token, { atualizarUso: false });
   const config = configuracoesService.obter();
-
-  res.set("Cache-Control", "no-store");
-  res.json({
+  return {
     ok: true,
     token,
     nome: registro.nome,
@@ -63,8 +70,43 @@ async function autenticar(req, res) {
     popupAvisoSegundos: config.popupAvisoSegundos,
     sessaoExpiraEm: sessao.sessaoExpiraEm,
     servidorAgora: sessao.servidorAgora,
-  });
+  };
 }
+
+// Opens a new session from a remembered access of the mobile app, without the password. The same
+// per-address limiter as /login counts every refusal, so the endpoint cannot be used to guess
+// credentials faster than passwords.
+router.post("/login/lembrado", limitarLogin({ janelaMs: 15 * 60 * 1000, maxTentativas: 20 }, entrarComAcessoLembrado));
+
+async function entrarComAcessoLembrado(req, res) {
+  res.set("Cache-Control", "no-store");
+  const credencial = req.body && req.body.acessoLembrado;
+  if (typeof credencial !== "string" || !credencial) {
+    return res.status(400).json({ ok: false, erro: "acesso lembrado ausente" });
+  }
+  const troca = acessoLembrado.trocar(credencial);
+  if (troca.motivo === "concorrente") {
+    res.set("Retry-After", "1");
+    return res.status(503).json({ ok: false, erro: "tente novamente" });
+  }
+  if (!troca.usuario) {
+    return res.status(401).json({ ok: false, erro: "acesso lembrado inválido ou expirado: entre com usuário e senha", acessoLembradoInvalido: true });
+  }
+  const registro = troca.usuario;
+  if (registro.nivel < usuariosService.NIVEL_ADMIN && configuracoesService.modoManutencaoAtivo()) {
+    return res.status(503).json({ ok: false, erro: "sistema em manutenção: apenas administradores podem entrar no momento", manutencao: true, acessoLembrado: troca.credencial });
+  }
+  return res.json({ ...respostaDeSessao(registro), acessoLembrado: troca.credencial });
+}
+
+// Explicit logout in the app: forgets the remembered access even when the session already
+// expired, so it does not require a valid session token.
+router.post("/login/lembrado/revogar", (req, res) => {
+  const credencial = req.body && req.body.acessoLembrado;
+  if (typeof credencial === "string") acessoLembrado.revogar(credencial);
+  res.set("Cache-Control", "no-store");
+  res.json({ ok: true });
+});
 
 router.get("/me", exigirLogin, (req, res) => {
   const usuario = req.usuario;

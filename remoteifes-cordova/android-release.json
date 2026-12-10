@@ -1,8 +1,10 @@
 {
-  "versionName": "1.0.0",
-  "versionCode": 10000,
-  "releaseDate": "2026-09-02",
+  "versionName": "1.1.0",
+  "versionCode": 10100,
+  "releaseDate": "2026-12-10",
   "notes": [
-    "Primeira versão publicada do aplicativo Android do RemoteIFES."
+    "Manter conectado neste aparelho: o aplicativo volta a entrar sozinho depois que a sessão expira, sem pedir login e senha de novo; Sair esquece o aparelho.",
+    "Reconexão ao retomar o aplicativo e recusa de acesso (4003) mais claras; novas tentativas automáticas quando o servidor está ocupado.",
+    "Os dados do aplicativo ficam fora do backup do Android."
   ]
 }

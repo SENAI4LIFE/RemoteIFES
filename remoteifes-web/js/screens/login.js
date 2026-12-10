@@ -75,6 +75,11 @@ if (typeof ServerStatus !== "undefined") {
 
 document.getElementById("loginVoltarBtn").addEventListener("click", mostrarPortal);
 
+// Remembering the device is offered only in the packaged app, which is personal and keeps its
+// storage private; on a browser, possibly shared, the session keeps its usual limits.
+const LEMBRAR_APARELHO_DISPONIVEL = !!(window.RemoteIFESConfig && window.RemoteIFESConfig.empacotado);
+document.getElementById("lembrarAparelhoLabel").classList.toggle("hidden", !LEMBRAR_APARELHO_DISPONIVEL);
+
 function aplicarSessaoLogada(resp, { reconectarStatus = true } = {}) {
   state.usuario = resp.usuario;
   state.nome = resp.nome;
@@ -112,31 +117,51 @@ async function restaurarSessaoSalva() {
   const abrirAjudaSemSessao = () => {
     if (typeof Router !== "undefined" && location.hash.startsWith("#/ajuda")) Router.restaurar();
   };
-  if (!Api.temTokenSalvo()) {
-    abrirAjudaSemSessao();
-    return false;
-  }
-  const token = Api.obterToken();
-  let espera = 1000;
-  let resp = await Api.me();
-  while (resp.semResposta && !state.usuario && Api.obterToken() === token) {
-    await new Promise((resolve) => setTimeout(resolve, espera));
-    if (state.usuario || Api.obterToken() !== token) return false;
-    espera = Math.min(15000, espera * 2);
-    if (ServerStatus.estaConectado()) resp = await Api.me();
-  }
-  if (state.usuario || Api.obterToken() !== token) {
-    if (!Api.temTokenSalvo()) abrirAjudaSemSessao();
-    return false;
-  }
-  if (!resp.ok) {
+  if (Api.temTokenSalvo()) {
+    const token = Api.obterToken();
+    let espera = 1000;
+    let resp = await Api.me();
+    while (resp.semResposta && !state.usuario && Api.obterToken() === token) {
+      await new Promise((resolve) => setTimeout(resolve, espera));
+      if (state.usuario || Api.obterToken() !== token) return false;
+      espera = Math.min(15000, espera * 2);
+      if (ServerStatus.estaConectado()) resp = await Api.me();
+    }
+    if (state.usuario || Api.obterToken() !== token) {
+      if (!Api.temTokenSalvo() && !Api.temAcessoLembrado()) abrirAjudaSemSessao();
+      return false;
+    }
+    if (resp.ok) {
+      aplicarSessaoLogada(resp, { reconectarStatus: false });
+      await abrirTelaAposEntrar();
+      return true;
+    }
     if (resp.manutencao) await Api.logout();
-    abrirAjudaSemSessao();
-    return false;
   }
-  aplicarSessaoLogada(resp, { reconectarStatus: false });
+  if (Api.temAcessoLembrado() && await entrarComAcessoLembrado()) return true;
+  abrirAjudaSemSessao();
+  return false;
+}
+
+async function abrirTelaAposEntrar() {
   if (typeof Router !== "undefined") await Router.restaurar();
   else switchTab("inicio");
+}
+
+// Opens a session from the remembered access, waiting out a missing network the same way the saved
+// token does. Returns false when the device has to ask for the password.
+async function entrarComAcessoLembrado() {
+  let espera = 1000;
+  let resp = await Api.renovarComAcessoLembrado();
+  while ((resp.semResposta || resp.ocupado) && !state.usuario && Api.temAcessoLembrado()) {
+    await new Promise((resolve) => setTimeout(resolve, espera));
+    if (state.usuario || !Api.temAcessoLembrado()) return false;
+    espera = Math.min(15000, espera * 2);
+    if (ServerStatus.estaConectado()) resp = await Api.renovarComAcessoLembrado();
+  }
+  if (state.usuario || !resp.ok) return false;
+  aplicarSessaoLogada(resp);
+  await abrirTelaAposEntrar();
   return true;
 }
 
@@ -145,7 +170,9 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
   const usuario = document.getElementById("username").value;
   const senha = document.getElementById("password").value;
 
-  const resp = await Api.login(usuario, senha);
+  const lembrar = LEMBRAR_APARELHO_DISPONIVEL && document.getElementById("lembrarAparelho").checked;
+
+  const resp = await Api.login(usuario, senha, { lembrar });
   if (!resp.ok) {
     Toast.erro(resp.manutencao ? "Manutenção: só administradores podem entrar agora." : (resp.erro || "não foi possível entrar"));
     return;
@@ -153,13 +180,12 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
 
   if (tipoLoginSelecionado === "admin" && !resp.isAdmin) {
     Toast.erro("este usuário não tem privilégios de administrador");
-    Api.logout();
+    Api.logout({ esquecerAparelho: true });
     return;
   }
 
   aplicarSessaoLogada(resp);
-  if (typeof Router !== "undefined") await Router.restaurar();
-  else switchTab("inicio");
+  await abrirTelaAposEntrar();
 });
 
 function realizarLogout({ manterTela = false } = {}) {
@@ -215,15 +241,45 @@ function realizarLogout({ manterTela = false } = {}) {
   }
 }
 
+// An explicit logout also forgets this device: the next opening asks for the password.
 document.getElementById("logoutBtn").addEventListener("click", async () => {
-  await Api.logout();
+  await Api.logout({ esquecerAparelho: true });
   realizarLogout();
 });
 
-window.addEventListener("app:sessao-expirada", () => {
-  if (!state.usuario) return;
-  Api.logout();
+let renovandoSessaoExpirada = false;
+
+// Without a manual exit, a device with remembered access opens a new session in place of the
+// expired one and the user stays on the same screen. Otherwise, or if the server refuses the
+// remembered access, the login screen comes back.
+window.addEventListener("app:sessao-expirada", async (evento) => {
+  if (!state.usuario || renovandoSessaoExpirada) return;
+  const manual = !!(evento.detail && evento.detail.manual);
+  if (!manual && Api.temAcessoLembrado()) {
+    renovandoSessaoExpirada = true;
+    const usuarioAtual = state.usuario;
+    let resp;
+    try {
+      resp = await Api.renovarComAcessoLembrado();
+    } finally {
+      renovandoSessaoExpirada = false;
+    }
+    if (state.usuario !== usuarioAtual) return;
+    if (resp.ok && resp.usuario === usuarioAtual) {
+      IdleTimer.iniciar(resp.sessaoExpiraEm, resp.popupAvisoSegundos, resp.servidorAgora);
+      if (typeof ServerStatus !== "undefined") ServerStatus.reconectarComTokenAtual();
+      return;
+    }
+  }
+  Api.logout({ esquecerAparelho: manual });
   realizarLogout({ manterTela: true });
+  if (manual) return;
+  // No network: the remembered access is kept, and the login comes back as soon as the server
+  // answers again.
+  if (Api.temAcessoLembrado()) {
+    restaurarSessaoSalva();
+    return;
+  }
   Toast.erro("sua sessão expirou por inatividade: entre novamente");
 });
 

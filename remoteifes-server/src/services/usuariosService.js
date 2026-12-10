@@ -1,5 +1,6 @@
 const db = require("../config/database");
 const { removerSessoesDoUsuario } = require("./tokenService");
+const acessoLembrado = require("./acessoLembradoService");
 const logger = require("../utils/logger");
 const senhas = require("../utils/senhas");
 
@@ -170,7 +171,10 @@ function atualizarPermissoes(id, dados, requisitante) {
     id
   );
 
-  if (ativo === false) removerSessoesDoUsuario(id);
+  if (ativo === false) {
+    removerSessoesDoUsuario(id);
+    acessoLembrado.revogarDoUsuario(id);
+  }
 
   logger.info("usuario-permissoes-alteradas", { alvo: id, podeControlar, ativo, isAdmin, por: requisitante ? requisitante.id : null });
   avisarMudancaDeAcesso();
@@ -222,6 +226,7 @@ function trocarSenha(id, novaSenha, requisitante) {
   const senhaHash = senhas.gerarHash(novaSenha);
   db.prepare(`UPDATE usuarios SET senhaHash = ? WHERE id = ?`).run(senhaHash, id);
   removerSessoesDoUsuario(id);
+  acessoLembrado.revogarDoUsuario(id);
   logger.info("usuario-senha-alterada", { alvo: id, por: requisitante ? requisitante.id : null });
   avisarMudancaDeAcesso();
 }
@@ -240,6 +245,7 @@ function remover(id, requisitante) {
     db.prepare(`DELETE FROM sala_donos WHERE usuarioId = ?`).run(id);
     db.prepare(`DELETE FROM sala_acessos WHERE usuarioId = ?`).run(id);
     db.prepare(`DELETE FROM sessoes WHERE usuarioId = ?`).run(id);
+    acessoLembrado.apagarDoUsuario(id);
     db.prepare(`DELETE FROM usuarios WHERE id = ?`).run(id);
     db.exec("COMMIT");
   } catch (erro) {

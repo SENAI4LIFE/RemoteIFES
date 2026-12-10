@@ -131,6 +131,20 @@ function criarSchema() {
       ultimoUso TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Remembered access of the mobile app: a revocable device credential that opens a new session
+    -- without the password. Only hashes are stored (see acessoLembradoService).
+    CREATE TABLE IF NOT EXISTS acessos_lembrados (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      seletor TEXT NOT NULL UNIQUE,
+      segredoHash TEXT NOT NULL,
+      segredoHashAnterior TEXT,
+      usuarioId INTEGER NOT NULL REFERENCES usuarios(id),
+      carimboSenha TEXT NOT NULL,
+      criadoEm TEXT NOT NULL DEFAULT (datetime('now')),
+      ultimoUso TEXT NOT NULL DEFAULT (datetime('now')),
+      revogadoEm TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS configuracoes (
       chave TEXT PRIMARY KEY,
       valor TEXT
@@ -353,6 +367,7 @@ function criarIndices() {
     CREATE INDEX IF NOT EXISTS idx_notificacoes_tipo_sala_criado ON notificacoes(tipo, sala, criadoEm);
     CREATE INDEX IF NOT EXISTS idx_sessoes_login ON sessoes(login);
     CREATE INDEX IF NOT EXISTS idx_sessoes_logout ON sessoes(logout);
+    CREATE INDEX IF NOT EXISTS idx_acessos_lembrados_usuario ON acessos_lembrados(usuarioId);
     CREATE INDEX IF NOT EXISTS idx_ag_execucoes_executado ON agendamentos_execucoes(executadoEm);
     CREATE INDEX IF NOT EXISTS idx_ag_execucoes_ag_tipo_data ON agendamentos_execucoes(agendamentoId, tipo, dataExecucao);
     CREATE INDEX IF NOT EXISTS idx_agendamentos_usuario_ativo ON agendamentos(usuarioId, ativo);

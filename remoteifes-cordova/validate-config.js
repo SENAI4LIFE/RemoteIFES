@@ -125,6 +125,7 @@ try {
   checar(/<preference name="scheme" value="http" \/>/.test(endurecidoHttp), "endurecimento HTTP carrega a página em http://localhost");
   checar(/usesCleartextTraffic="true"/.test(endurecidoHttp), "endurecimento HTTP mantém o cleartext para a rede local");
   checar((endurecido.match(/android:enableOnBackInvokedCallback="false"/g) || []).length === 1 && (endurecidoHttp.match(/android:enableOnBackInvokedCallback="false"/g) || []).length === 1, "o endurecimento preserva a política do botão Voltar nas duas origens");
+  checar(/android:allowBackup="false"/.test(endurecido) && /android:allowBackup="false"/.test(endurecidoHttp), "o endurecimento mantém os dados do app (sessão lembrada) fora do backup");
   execFileSync("node", [path.join(RAIZ, "harden-config.js"), "--dev"], { stdio: "pipe" });
   const restaurado = fs.readFileSync(CONFIG, "utf8");
   if (restaurado !== original) {

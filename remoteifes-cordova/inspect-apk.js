@@ -26,6 +26,8 @@ function inspect(apk, { mode = 'release', origin = process.env.REMOTEIFES_SERVER
   requireThat(metadata.version === dados.versionName && metadata.versionCode === dados.versionCode, 'version mismatch');
   requireThat(metadata.minSdk === defaults().MIN_SDK_VERSION && metadata.targetSdk === defaults().SDK_VERSION, 'SDK mismatch');
   requireThat(metadata.debuggable === (mode === 'debug'), 'debuggable mismatch');
+  // App data holds the remembered login credential; it must not travel in Android backups.
+  requireThat(value('allowBackup') === 'false', 'allowBackup must be false');
   requireThat(metadata.permissions.every(p => ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE', `${packageId()}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`].includes(p)), 'unexpected permission');
   const files = run(analyzer, ['files', 'list', apk]);
   requireThat(files.includes('/assets/www/plugins/cordova-plugin-statusbar/www/statusbar.js'), 'StatusBar plugin missing; regenerate platforms and plugins together');

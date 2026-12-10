@@ -6,6 +6,7 @@ const {
   jaExecutadoHoje,
 } = require("../services/agendamentosService");
 const { encerrarSessoesAbandonadas } = require("../services/tokenService");
+const acessoLembradoService = require("../services/acessoLembradoService");
 const { executarLimpezaRetencao } = require("../services/retencaoService");
 const { criarBackup, normalizarInteiro } = require("../services/backupService");
 const desligamentoDiarioService = require("../services/desligamentoDiarioService");
@@ -117,6 +118,7 @@ function iniciarScheduler() {
   agendarPeriodico(monitoramentoService.avaliar, VERIFICACAO_MONITORAMENTO_MS, "monitoramento");
   agendarPeriodico(monitoramentoService.amostrar, AMOSTRA_MONITORAMENTO_MS, "monitoramento-amostra");
   agendarPeriodico(encerrarSessoesAbandonadas, VERIFICACAO_SESSOES_MS, "sessoes-abandonadas");
+  agendarPeriodico(acessoLembradoService.limparVencidos, VERIFICACAO_SESSOES_MS, "acessos-lembrados-vencidos");
   agendarPeriodico(executarLimpezaRetencao, VERIFICACAO_RETENCAO_MS, "retencao");
   executarProtegido(() => verificarAgendamentos({ aoIniciar: true }), "agendamentos-inicial");
   executarProtegido(encerrarSessoesAbandonadas, "sessoes-abandonadas-inicial");

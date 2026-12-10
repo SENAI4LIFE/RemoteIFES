@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<widget id="br.edu.ifes.remoteifes" version="1.0.0" android-versionCode="10000" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">
+<widget id="br.edu.ifes.remoteifes" version="1.1.0" android-versionCode="10100" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">
     <name>RemoteIFES</name>
     <description>Controle remoto de ar-condicionado das salas do IFES</description>
     <author email="dev@ifes.edu.br" href="https://ifes.edu.br">IFES</author>
@@ -20,7 +20,7 @@
         <preference name="android-minSdkVersion" value="24" />
         <preference name="AndroidWindowSplashScreenAnimatedIcon" value="resources/icon.png" />
         <edit-config file="app/src/main/AndroidManifest.xml" mode="merge" target="/manifest/application" xmlns:android="http://schemas.android.com/apk/res/android">
-            <application android:usesCleartextTraffic="true" android:enableOnBackInvokedCallback="false" />
+            <application android:usesCleartextTraffic="true" android:enableOnBackInvokedCallback="false" android:allowBackup="false" />
         </edit-config>
         <icon src="resources/icon.png" />
     </platform>

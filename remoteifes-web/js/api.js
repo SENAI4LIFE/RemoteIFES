@@ -17,6 +17,27 @@ function gravarTokenArmazenado(valor) {
 
 let authToken = lerTokenArmazenado();
 
+// Remembered access of the packaged app ("Manter conectado neste aparelho"): a revocable device
+// credential that the server exchanges for a new session when the previous one expired. It lives in
+// the app's private WebView storage, is rotated on every use and is dropped on an explicit logout.
+const CHAVE_ACESSO_LEMBRADO = "remoteifes_acesso_lembrado";
+
+function lerAcessoLembrado() {
+  try {
+    return localStorage.getItem(CHAVE_ACESSO_LEMBRADO) || null;
+  } catch (err) {
+    return null;
+  }
+}
+function gravarAcessoLembrado(valor) {
+  try {
+    if (valor) localStorage.setItem(CHAVE_ACESSO_LEMBRADO, valor);
+    else localStorage.removeItem(CHAVE_ACESSO_LEMBRADO);
+  } catch (err) {}
+}
+
+let renovacaoEmCurso = null;
+
 window.addEventListener("storage", (evento) => {
   if (evento.key !== CHAVE_TOKEN || evento.newValue || !authToken) return;
   authToken = null;
@@ -108,6 +129,14 @@ async function chamar(path, options = {}) {
   return data;
 }
 
+function revogarAcessoNoServidor(credencial) {
+  chamar("/login/lembrado/revogar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ acessoLembrado: credencial }),
+  }).catch(() => {});
+}
+
 const Api = {
   temTokenSalvo() {
     return !!authToken;
@@ -165,11 +194,17 @@ const Api = {
     }
   },
 
-  async login(usuario, senha) {
+  temAcessoLembrado() {
+    return !!lerAcessoLembrado();
+  },
+
+  async login(usuario, senha, { lembrar = false } = {}) {
+    const corpo = { usuario, senha };
+    if (lembrar) corpo.lembrar = true;
     const pedir = () => chamar("/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ usuario, senha }),
+      body: JSON.stringify(corpo),
     });
     let data = await pedir();
     for (let repeticao = 0; repeticao < 2 && data.ocupado; repeticao += 1) {
@@ -179,11 +214,54 @@ const Api = {
     if (data.ok) {
       authToken = data.token;
       gravarTokenArmazenado(data.token);
+      const anterior = lerAcessoLembrado();
+      gravarAcessoLembrado(data.acessoLembrado || null);
+      if (anterior && anterior !== data.acessoLembrado) revogarAcessoNoServidor(anterior);
     }
     return data;
   },
 
-  async logout() {
+  // Exchanges the remembered access for a new session. One exchange at a time: the 401 of a
+  // request, the WebSocket refusal and the idle timer can all ask at once, and two exchanges with
+  // the same secret would look like a copied credential to the server.
+  renovarComAcessoLembrado() {
+    if (renovacaoEmCurso) return renovacaoEmCurso;
+    renovacaoEmCurso = (async () => {
+      const credencial = lerAcessoLembrado();
+      if (!credencial) return { ok: false, erro: "sem acesso lembrado", semAcessoLembrado: true };
+      const pedir = () => chamar("/login/lembrado", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acessoLembrado: credencial }),
+      });
+      let data = await pedir();
+      for (let repeticao = 0; repeticao < 2 && data.ocupado; repeticao += 1) {
+        await new Promise((resolve) => setTimeout(resolve, data.tentarAposMs));
+        data = await pedir();
+      }
+      // A logout during the exchange already forgot this device: do not bring it back.
+      if (lerAcessoLembrado() !== credencial) return { ok: false, erro: "acesso lembrado descartado", semAcessoLembrado: true };
+      if (typeof data.acessoLembrado === "string") gravarAcessoLembrado(data.acessoLembrado);
+      if (data.ok) {
+        authToken = data.token;
+        gravarTokenArmazenado(data.token);
+      } else if (data.acessoLembradoInvalido) {
+        // Only the server's explicit refusal drops it; no network, a busy server, maintenance or
+        // the rate limit keep it for the next attempt.
+        gravarAcessoLembrado(null);
+      }
+      return data;
+    })();
+    renovacaoEmCurso.finally(() => { renovacaoEmCurso = null; }).catch(() => {});
+    return renovacaoEmCurso;
+  },
+
+  // esquecerAparelho: explicit logout by the user. Drops the remembered access here and on the
+  // server, so the next opening asks for the password. Expiry and other automatic exits keep it.
+  async logout({ esquecerAparelho = false } = {}) {
+    const lembrado = esquecerAparelho ? lerAcessoLembrado() : null;
+    if (esquecerAparelho) gravarAcessoLembrado(null);
+    if (lembrado) revogarAcessoNoServidor(lembrado);
     if (!authToken) return;
     const headers = headersComToken();
     authToken = null;

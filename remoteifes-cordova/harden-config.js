@@ -13,7 +13,7 @@ const BLOCO_DEV = [
 function blocoCleartext(ativo) {
   return [
     '        <edit-config file="app/src/main/AndroidManifest.xml" mode="merge" target="/manifest/application" xmlns:android="http://schemas.android.com/apk/res/android">',
-    `            <application android:usesCleartextTraffic="${ativo ? "true" : "false"}" android:enableOnBackInvokedCallback="false" />`,
+    `            <application android:usesCleartextTraffic="${ativo ? "true" : "false"}" android:enableOnBackInvokedCallback="false" android:allowBackup="false" />`,
     "        </edit-config>",
   ].join("\n");
 }

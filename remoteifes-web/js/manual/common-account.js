@@ -10,6 +10,7 @@ ManualContent.registrar([
         "A sessão expira depois do período de inatividade configurado. Antes disso, <strong>Sessão prestes a expirar</strong> oferece <strong>Continuar conectado</strong> ou <strong>Sair agora</strong>.",
         "Abas da mesma origem compartilham a sessão; sair ou ter a senha alterada encerra as demais.",
         "Fechar a tela sem usar <strong>Sair</strong> pode manter a sessão válida até a expiração. Em dispositivo compartilhado, sempre saia explicitamente.",
+        "No aplicativo Android, <strong>Manter conectado neste aparelho</strong> (marcado por padrão no login) faz o app entrar sozinho quando a sessão expira ou o servidor reinicia, sem pedir usuário e senha. O acesso lembrado vale por até 30 dias sem uso e 180 dias no total, e termina ao usar <strong>Sair</strong>, ao trocar a senha ou ao desativar a conta.",
         "A URL conserva apenas a rota permitida e nunca deve conter a credencial.",
       ] },
       { t: "nota", texto: "A conta inicial Superadministrador pode exibir um alerta de senha padrão. Somente esse usuário recebe o fluxo de troca correspondente; após a alteração, as sessões são encerradas." },

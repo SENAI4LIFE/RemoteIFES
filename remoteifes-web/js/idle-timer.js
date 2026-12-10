@@ -92,7 +92,8 @@ const IdleTimer = {
       window.dispatchEvent(new CustomEvent("app:sessao-expirada"));
       return;
     }
-    if (restanteMs <= this.avisoMs) {
+    // With remembered access the session is renewed on expiry, so there is nothing to warn about.
+    if (restanteMs <= this.avisoMs && !Api.temAcessoLembrado()) {
       if (!this.avisoMostrado) {
         this.avisoMostrado = true;
         this._elementoAnterior = document.activeElement;
@@ -133,7 +134,7 @@ document.getElementById("idleContinuarBtn").addEventListener("click", () => Idle
 document.getElementById("idleSairBtn").addEventListener("click", () => {
   IdleTimer._compartilhar({ tipo: "expirada" });
   IdleTimer.parar();
-  window.dispatchEvent(new CustomEvent("app:sessao-expirada"));
+  window.dispatchEvent(new CustomEvent("app:sessao-expirada", { detail: { manual: true } }));
 });
 document.getElementById("idleModal").addEventListener("keydown", (e) => {
   const modal = document.getElementById("idleModal");
