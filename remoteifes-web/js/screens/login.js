@@ -227,6 +227,7 @@ function realizarLogout({ manterTela = false } = {}) {
   document.getElementById("gradeTabBtn").classList.add("hidden");
   document.getElementById("propriedadeTabBtn").classList.add("hidden");
   document.querySelectorAll(".superadmin-only").forEach((el) => el.classList.add("hidden"));
+  if (typeof PanelTecnico !== "undefined") PanelTecnico.limpar();
   document.getElementById("defaultPasswordWarning").classList.add("hidden");
   if (typeof AccountMenu !== "undefined") AccountMenu.atualizar();
   document.getElementById("mainApp").classList.add("hidden");

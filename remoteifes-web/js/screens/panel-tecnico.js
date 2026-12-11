@@ -143,5 +143,16 @@ const PanelTecnico = (() => {
     render();
   });
 
-  return { abrir, qualidade };
+  // On logout the board's addresses must not stay in the hidden DOM for the next account.
+  function limpar() {
+    geracao += 1;
+    sala = null;
+    linha = null;
+    raiz.open = false;
+    sinal.hidden = true;
+    sinalTexto.textContent = "";
+    lista.replaceChildren();
+  }
+
+  return { abrir, limpar, qualidade };
 })();

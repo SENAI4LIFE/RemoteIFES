@@ -20,6 +20,20 @@ test("the superadministrator opens the technical details with the board's Wi-Fi 
   await expect(lista).toContainText("Protocolo IR");
 });
 
+test("logging out clears the board's technical details from the page", async ({ page, sessaoComo }) => {
+  await sessaoComo("superadmin");
+  await irParaSala(page, "A-108");
+  await page.locator("#panelTecnico summary").click();
+  await expect(page.locator("#panelTecnicoLista")).toContainText("Endereço IP", { timeout: 15_000 });
+  // The shared test session token must stay valid for the next tests: the server logout is stubbed.
+  await page.route("**/logout", (route) => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
+  await page.evaluate(() => document.getElementById("logoutBtn").click());
+  await expect(page.locator("#mainApp")).toBeHidden();
+  await expect(page.locator("#panelTecnicoLista")).toBeEmpty();
+  await expect(page.locator("#panelTecnicoSinalTexto")).toHaveText("");
+  expect(await page.locator("#panelTecnico").evaluate((el) => el.open)).toBe(false);
+});
+
 test("an offline room shows the board as disconnected and no signal", async ({ page, sessaoComo }) => {
   await sessaoComo("superadmin");
   await irParaSala(page, "A-107");
