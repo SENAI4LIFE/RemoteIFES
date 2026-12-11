@@ -141,3 +141,23 @@ test("the 23:00 daily shutdown is switched on once, keeping an enabled configura
   dd = configuracoesService.obter().desligamentoDiario;
   assert.equal(dd.hora, "22:15", "an enabled configuration is kept");
 });
+
+test("paused weekly schedules do not block one-off bookings, and on reactivation the one-off booking wins its slot", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: local("2026-12-14", "07:00") });
+  sala("W-PAUSA");
+  semanais(true);
+  const base = { sala: "W-PAUSA", usuarioId: superadminId(), data: "2026-12-14", horaInicio: "08:00", horaFim: "10:00", temperatura: 24 };
+  const semanal = agendamentos.criar({ ...base, diasSemana: [1] });
+  assert.throws(() => agendamentos.criar({ ...base, horaInicio: "09:00", horaFim: "11:00" }), /conflito/, "an active weekly schedule blocks the slot");
+
+  semanais(false);
+  const avulso = agendamentos.criar({ ...base, horaInicio: "09:00", horaFim: "11:00" });
+  assert.ok(avulso.id, "a paused weekly schedule no longer blocks the slot");
+
+  semanais(true);
+  const cfg = configuracoesService.obter();
+  const linhaSemanal = db.prepare("SELECT * FROM agendamentos WHERE id = ?").get(semanal.id);
+  assert.equal(salasService.agendamentoOcorreHoje(linhaSemanal, "2026-12-14", cfg), false, "the weekly occurrence yields to the one-off booking that day");
+  assert.equal(salasService.agendamentoOcorreHoje(linhaSemanal, "2026-12-21", cfg), true, "and runs again the next week");
+  assert.deepEqual(agendamentos.listarAtivosParaAgendador("2026-12-14").filter((a) => a.sala === "W-PAUSA").map((a) => a.id), [avulso.id]);
+});

@@ -466,7 +466,15 @@ function agendamentoOcorreHoje(ag, dataISO, cfg = null) {
   const dias = diasDoAgendamento(ag);
   if (!dias.length) return ag.data === dataISO;
   if ((cfg || configuracoesService.obter()).agendamentosSemanais !== true) return false;
-  return ag.data <= dataISO && dias.includes(new Date(`${dataISO}T12:00:00Z`).getUTCDay());
+  if (ag.data > dataISO || !dias.includes(new Date(`${dataISO}T12:00:00Z`).getUTCDay())) return false;
+  // A one-off schedule booked while weekly schedules were paused wins over the weekly occurrence
+  // it overlaps once they are turned back on: the room is never driven by both.
+  return !db.prepare(`
+    SELECT 1 FROM agendamentos
+    WHERE sala = ? AND ativo = 1 AND data = ? AND (diasSemanais IS NULL OR diasSemanais = '')
+      AND horaInicio < ? AND horaFim > ?
+    LIMIT 1
+  `).get(ag.sala, dataISO, ag.horaFim, ag.horaInicio);
 }
 
 function bloqueioAtivo(sala) {

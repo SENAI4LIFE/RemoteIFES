@@ -67,3 +67,22 @@ test("the correction leaves a B-208 on another floor, or an existing B-308, unto
   assert.equal(db.prepare("SELECT nome FROM salas WHERE sala = 'B-208'").get().nome, "Outra");
   assert.equal(db.prepare("SELECT nome FROM salas WHERE sala = 'B-308'").get().nome, "Existente");
 });
+
+test("the daily shutdown's selected rooms follow the moved code, also on a database moved earlier", () => {
+  db.prepare("DELETE FROM salas WHERE sala IN ('B-208', 'B-308')").run();
+  db.prepare("INSERT INTO salas (sala, nome, bloco, andar) VALUES ('B-308', 'SALA DE CONVIVÊNCIA DOS SERVIDORES', 'B', 3)").run();
+  db.prepare("INSERT OR IGNORE INTO salas (sala, nome, bloco, andar) VALUES ('A-101', 'A', 'A', 1)").run();
+  const cfg = { ativo: true, hora: "23:00", escopo: "selecionadas", salas: ["A-101", "B-208"], vigenteDesde: null };
+  db.prepare("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('desligamentoDiario', ?)").run(JSON.stringify(cfg));
+  db.prepare("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('textoLivre', '\"B-208\"')").run();
+  criarSchema();
+  const salvo = JSON.parse(db.prepare("SELECT valor FROM configuracoes WHERE chave = 'desligamentoDiario'").get().valor);
+  assert.deepEqual(salvo, { ...cfg, salas: ["A-101", "B-308"] });
+  assert.equal(db.prepare("SELECT valor FROM configuracoes WHERE chave = 'textoLivre'").get().valor, '"B-208"', "only room lists are rewritten");
+
+  db.prepare("INSERT INTO salas (sala, nome, bloco, andar) VALUES ('B-208', 'Outra', 'B', 2)").run();
+  cfg.salas = ["B-208"];
+  db.prepare("UPDATE configuracoes SET valor = ? WHERE chave = 'desligamentoDiario'").run(JSON.stringify(cfg));
+  criarSchema();
+  assert.deepEqual(JSON.parse(db.prepare("SELECT valor FROM configuracoes WHERE chave = 'desligamentoDiario'").get().valor).salas, ["B-208"], "a real B-208 keeps its selection");
+});

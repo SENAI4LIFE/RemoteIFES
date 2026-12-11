@@ -79,3 +79,19 @@ test("the administrator's room registration filter accepts the same code variant
   await expect(page.locator("#macCard-B-308")).toBeVisible();
   await expect(page.locator("#macCard-B-309")).toBeHidden();
 });
+
+test("a code typed exactly as written ranks above another code with the same characters", async ({ page, sessaoComo }) => {
+  await sessaoComo("user");
+  const ordem = await page.evaluate(() => {
+    const salas = [
+      { sala: "B-206", nome: "Sala Técnica", bloco: "B", andar: 2 },
+      { sala: "B206", nome: "Sala B06", bloco: "B", andar: 2 },
+    ];
+    return {
+      semHifen: RoomsData.buscar(salas, "B206").map((s) => s.sala),
+      comHifen: RoomsData.buscar(salas, "b-206").map((s) => s.sala),
+    };
+  });
+  expect(ordem.semHifen).toEqual(["B206", "B-206"]);
+  expect(ordem.comHifen).toEqual(["B-206", "B206"]);
+});

@@ -576,6 +576,38 @@ const CODIGOS_SALAS_CORRIGIDOS = [
 ];
 
 function corrigirCodigoSalasCampus() {
+  corrigirCodigoSalasEmTabelas();
+  corrigirCodigoSalasEmConfiguracoes();
+}
+
+// Settings keep room codes inside JSON (the daily shutdown's selected rooms). A moved code is
+// rewritten there too, also on databases whose rows were moved before this step existed.
+function corrigirCodigoSalasEmConfiguracoes() {
+  const existe = db.prepare("SELECT 1 FROM salas WHERE sala = ?");
+  const trocas = CODIGOS_SALAS_CORRIGIDOS.filter((c) => !existe.get(c.antigo) && existe.get(c.novo));
+  if (trocas.length === 0) return;
+  for (const { chave, valor } of db.prepare("SELECT chave, valor FROM configuracoes").all()) {
+    let dado;
+    try {
+      dado = JSON.parse(valor);
+    } catch (erro) {
+      continue;
+    }
+    if (!dado || typeof dado !== "object" || !Array.isArray(dado.salas)) continue;
+    let mudou = false;
+    const salas = dado.salas.map((sala) => {
+      const troca = trocas.find((c) => c.antigo === sala);
+      if (!troca) return sala;
+      mudou = true;
+      return troca.novo;
+    });
+    if (!mudou) continue;
+    dado.salas = [...new Set(salas)].sort();
+    db.prepare("UPDATE configuracoes SET valor = ? WHERE chave = ?").run(JSON.stringify(dado), chave);
+  }
+}
+
+function corrigirCodigoSalasEmTabelas() {
   const pendentes = CODIGOS_SALAS_CORRIGIDOS.filter((c) => {
     const antiga = db.prepare("SELECT bloco, andar FROM salas WHERE sala = ?").get(c.antigo);
     if (!antiga || antiga.bloco !== c.bloco || Number(antiga.andar) !== c.andar) return false;

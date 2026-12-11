@@ -129,7 +129,11 @@ function validarConflito(sala, novoAg, ignorarId = null) {
     SELECT * FROM agendamentos WHERE sala = ? AND ativo = 1 ${ignorarId ? "AND id != ?" : ""}
   `).all(...(ignorarId ? [sala, ignorarId] : [sala]));
 
+  // Paused weekly schedules never run, so they do not block one-off bookings; on reactivation the
+  // one-off booking wins over the weekly occurrence it overlaps (see agendamentoOcorreHoje).
+  const semanais = semanaisAtivos();
   for (const ag of existentes) {
+    if (!semanais && diasDoAgendamento(ag).length) continue;
     if (!compartilhamDia(novoAg, ag)) continue;
     const sobrepoe = novoAg.horaInicio < ag.horaFim && novoAg.horaFim > ag.horaInicio;
     if (sobrepoe) {

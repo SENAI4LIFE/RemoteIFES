@@ -30,6 +30,9 @@ const RoomsData = {
     if (!termo || !sala) return 0;
     const termoCompacto = compactoBusca(termo);
     const codigos = [compactoBusca(sala.sala), compactoBusca(this.rotulo(sala.sala))];
+    // "B206" and "B-206" both compact to "b206": the code typed exactly as written ranks first.
+    const termoLiteral = termo.replace(/\s+/g, "");
+    if ([sala.sala, this.rotulo(sala.sala)].some((c) => textoBusca(c).replace(/\s+/g, "") === termoLiteral)) return 101;
     if (termoCompacto && codigos.includes(termoCompacto)) return 100;
     if (termoCompacto && codigos.some((c) => c.startsWith(termoCompacto))) return 80;
     if (/^\d+$/.test(termoCompacto) && codigos.some((c) => c.replace(/\D/g, "").startsWith(termoCompacto))) return 70;
