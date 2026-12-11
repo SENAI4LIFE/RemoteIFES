@@ -206,23 +206,59 @@ test("a manual ON after the processed cutoff stays until the next day's cutoff",
   assert.equal(linha("DS-8").ligado, 0);
 });
 
-test("a schedule holding the room across the cutoff keeps it on; a schedule starting later is unaffected", (t) => {
+test("the cutoff has priority over schedules: a running schedule is turned off and cannot turn the room on again", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: local("2026-09-12", "19:00") });
   sala("DS-9", { ligado: false });
   sala("DS-10", { ligado: true });
   limpar("DS-9", "DS-10");
   configurar({ hora: "21:00", salas: ["DS-9", "DS-10"] });
   const superadmin = db.prepare("SELECT id FROM usuarios WHERE nivel = 3").get();
-  const ag = agendamentos.criar({ sala: "DS-9", usuarioId: superadmin.id, data: "2026-09-12", temperatura: 24, horaInicio: "20:00", horaFim: "22:00" });
-  salasService.aplicarInicioAgendamento("DS-9", 24, { registrarNaTransacao: () => agendamentos.registrarExecucao(ag.id, "ligar", "2026-09-12") });
+  // Created before this rule existed: the turn-on window crosses the cutoff.
+  const ag = db.prepare(`INSERT INTO agendamentos (sala, usuarioId, data, horaInicio, horaFim, temperatura, modo)
+    VALUES ('DS-9', ?, '2026-09-12', '20:00', '22:00', 24, 'ligar_completo')`).run(superadmin.id).lastInsertRowid;
+  salasService.aplicarInicioAgendamento("DS-9", 24, { registrarNaTransacao: () => agendamentos.registrarExecucao(ag, "ligar", "2026-09-12") });
   datarLogs("DS-9", brasiliaParaUtcSqlite("2026-09-12", "20:00"));
-  agendamentos.criar({ sala: "DS-10", usuarioId: superadmin.id, data: "2026-09-12", temperatura: 24, horaInicio: "21:30", horaFim: "22:30" });
+  const tarde = db.prepare(`INSERT INTO agendamentos (sala, usuarioId, data, horaInicio, horaFim, temperatura, modo)
+    VALUES ('DS-10', ?, '2026-09-12', '21:30', '22:30', 24, 'ligar_completo')`).run(superadmin.id).lastInsertRowid;
 
   const r = desligamento.verificar({ agora: local("2026-09-12", "21:00", 20) });
-  assert.deepEqual(r.agendamento_ativo, ["DS-9"]);
-  assert.deepEqual(r.desligado, ["DS-10"], "a schedule that has not turned the room on does not hold it");
-  assert.equal(linha("DS-9").ligado, 1, "the running schedule's own OFF ends it");
+  assert.deepEqual(r.desligado, ["DS-10", "DS-9"]);
+  assert.deepEqual(r.agendamento_ativo, []);
+  assert.equal(linha("DS-9").ligado, 0);
+
+  assert.equal(desligamento.ligarAgendadoBloqueado("DS-10", "21:30"), true);
+  assert.equal(desligamento.ligarAgendadoBloqueado("DS-10", "20:59"), false);
+  assert.equal(desligamento.ligarAgendadoBloqueado("DS-99", "21:30"), false, "rooms outside the scope are not blocked");
+  t.mock.timers.setTime(local("2026-09-12", "21:31").getTime());
+  scheduler.iniciarScheduler();
+  scheduler.pararScheduler();
+  assert.equal(agendamentos.jaExecutadoHoje(tarde, "ligar", "2026-09-12"), false, "the schedule after the cutoff does not turn the room on");
   assert.equal(linha("DS-10").ligado, 0);
+  assert.equal(linha("DS-9").ligado, 0);
+  db.prepare("DELETE FROM agendamentos_execucoes WHERE agendamentoId IN (?, ?)").run(ag, tarde);
+  db.prepare("DELETE FROM agendamentos WHERE id IN (?, ?)").run(ag, tarde);
+});
+
+test("a schedule whose turn-on window reaches past the cutoff is refused; a reservation or an earlier window is accepted", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: local("2026-09-13", "08:00") });
+  sala("DS-24", { ligado: false });
+  configurar({ hora: "23:00", escopo: "todas", salas: [] });
+  const superadmin = db.prepare("SELECT id FROM usuarios WHERE nivel = 3").get();
+  const base = { sala: "DS-24", usuarioId: superadmin.id, data: "2026-09-13", temperatura: 24 };
+  assert.throws(() => agendamentos.criar({ ...base, horaInicio: "22:00", horaFim: "23:30" }), /desligamento diário das 23:00 tem prioridade/);
+  assert.throws(() => agendamentos.criar({ ...base, horaInicio: "23:10", horaFim: "23:50" }), /tem prioridade/);
+  assert.throws(() => agendamentos.criar({ ...base, horaInicio: "20:00", horaFim: "23:59", modo: "ligar_intervalo", ligarInicio: "22:30", ligarFim: "23:30" }), /tem prioridade/);
+  const intervalo = agendamentos.criar({ ...base, horaInicio: "20:00", horaFim: "23:59", modo: "ligar_intervalo", ligarInicio: "21:00", ligarFim: "23:00" });
+  const reserva = agendamentos.criar({ ...base, horaInicio: "07:00", horaFim: "08:00", modo: "reserva" });
+  assert.ok(intervalo.id && reserva.id);
+
+  configurar({ hora: "02:00", escopo: "todas", salas: [] });
+  assert.throws(() => agendamentos.criar({ ...base, horaInicio: "01:00", horaFim: "03:00" }), /desligamento diário das 02:00/);
+  assert.ok(agendamentos.criar({ ...base, horaInicio: "09:00", horaFim: "12:00" }).id, "a morning cutoff only forbids windows that contain it");
+  configurar({ ativo: false, salas: [] });
+  db.prepare("DELETE FROM agendamentos WHERE sala = 'DS-24'").run();
+  assert.ok(agendamentos.criar({ ...base, horaInicio: "13:00", horaFim: "23:30" }).id, "a disabled shutdown imposes nothing");
+  db.prepare("DELETE FROM agendamentos WHERE sala = 'DS-24'").run();
 });
 
 test("an offline device receives the OFF desired state when it reconnects", async () => {

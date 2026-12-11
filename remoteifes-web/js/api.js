@@ -339,6 +339,10 @@ const Api = {
     return chamar(`/agendamentos${query}`, { headers: headersComToken() });
   },
 
+  async opcoesAgendamento() {
+    return chamar("/agendamentos/opcoes", { headers: headersComToken() });
+  },
+
   async criarAgendamento(dados) {
     return chamar("/agendamentos", {
       method: "POST",

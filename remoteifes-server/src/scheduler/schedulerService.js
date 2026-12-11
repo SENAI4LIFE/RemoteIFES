@@ -65,7 +65,8 @@ function verificarAgendamentos({ aoIniciar = false } = {}) {
       const inicioLigar = ag.modo === "ligar_intervalo" ? ag.ligarInicio : ag.horaInicio;
       const fimLigar = ag.modo === "ligar_intervalo" ? ag.ligarFim : ag.horaFim;
 
-      if (estaNaJanelaDeLigar(hora, inicioLigar, fimLigar) && !jaExecutadoHoje(ag.id, "ligar", dataISO)) {
+      if (estaNaJanelaDeLigar(hora, inicioLigar, fimLigar) && !jaExecutadoHoje(ag.id, "ligar", dataISO)
+        && !desligamentoDiarioService.ligarAgendadoBloqueado(ag.sala, hora)) {
         aplicarInicioAgendamento(ag.sala, ag.temperatura, { registrarNaTransacao: () => registrarExecucao(ag.id, "ligar", dataISO), enviarAoDispositivo });
       }
       if (hora >= fimLigar && !jaExecutadoHoje(ag.id, "desligar", dataISO) && jaExecutadoHoje(ag.id, "ligar", dataISO)

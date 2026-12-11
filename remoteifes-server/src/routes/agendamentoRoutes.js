@@ -23,10 +23,14 @@ router.get("/agendamentos", (req, res) => {
   res.json(agendamentosService.listar({ sala }));
 });
 
+router.get("/agendamentos/opcoes", (req, res) => {
+  res.json({ ok: true, ...agendamentosService.opcoes() });
+});
+
 router.post("/agendamentos", (req, res) => {
   try {
     const ag = agendamentosService.criar({ ...req.body, usuarioId: req.usuario.id });
-    auditar({ tipo: "agendamento_criado", ator: req.usuario, alvoTipo: "agendamento", alvoId: ag.id, alvoRotulo: ag.sala, descricao: `Agendamento criado: ${rotuloAgendamento(ag)} (${ag.modo})`, camposAlterados: ["sala", "data", "horaInicio", "horaFim", "temperatura", "modo"] });
+    auditar({ tipo: "agendamento_criado", ator: req.usuario, alvoTipo: "agendamento", alvoId: ag.id, alvoRotulo: ag.sala, descricao: `Agendamento criado: ${rotuloAgendamento(ag)} (${ag.modo}${ag.diasSemanais ? `, semanal ${ag.diasSemanais}` : ""})`, camposAlterados: ["sala", "data", "horaInicio", "horaFim", "temperatura", "modo", ...(ag.diasSemanais ? ["diasSemana"] : [])] });
     res.json({ ok: true, agendamento: ag });
   } catch (err) {
     res.status(400).json({ ok: false, erro: err.message });

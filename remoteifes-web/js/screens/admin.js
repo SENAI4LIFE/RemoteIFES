@@ -463,6 +463,7 @@ const Admin = {
     document.getElementById("cfgTemperaturaMinima").value = cfg.temperaturaMinima;
     document.getElementById("cfgTemperaturaMaxima").value = cfg.temperaturaMaxima;
     document.getElementById("cfgAutoLigar").checked = cfg.autoLigar !== false;
+    document.getElementById("cfgAgendamentosSemanais").checked = cfg.agendamentosSemanais === true;
     // Network access is shown read-only: the Operations Console owns it and the server refuses
     // changes from the website.
     document.getElementById("cfgModoTesteValor").textContent = cfg.modoTeste ? "ligado" : "desligado";
@@ -477,9 +478,9 @@ const Admin = {
   },
 
   async carregarDesligamentoDiario(cfg) {
-    const dd = cfg || { ativo: false, hora: "00:00", escopo: "todas", salas: [] };
+    const dd = cfg || { ativo: true, hora: "23:00", escopo: "todas", salas: [] };
     document.getElementById("cfgDesligamentoAtivo").checked = !!dd.ativo;
-    document.getElementById("cfgDesligamentoHora").value = dd.hora || "00:00";
+    document.getElementById("cfgDesligamentoHora").value = dd.hora || "23:00";
     document.getElementById("cfgDesligamentoEscopo").value = dd.escopo === "selecionadas" ? "selecionadas" : "todas";
 
     const lista = document.getElementById("cfgDesligamentoSalasLista");
@@ -1242,6 +1243,7 @@ document.getElementById("salvarConfigBtn").addEventListener("click", async () =>
     temperaturaMinima: Number(document.getElementById("cfgTemperaturaMinima").value),
     temperaturaMaxima: Number(document.getElementById("cfgTemperaturaMaxima").value),
     autoLigar: document.getElementById("cfgAutoLigar").checked,
+    agendamentosSemanais: document.getElementById("cfgAgendamentosSemanais").checked,
     modoManutencao: document.getElementById("cfgModoManutencao").checked,
     espCredenciaisObrigatorias: document.getElementById("cfgEspCredenciaisObrigatorias").checked,
     espApExigirCredencial: document.getElementById("cfgEspApExigirCredencial").checked,

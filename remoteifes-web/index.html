@@ -21,17 +21,17 @@
         + '</div></div><!--');
     })();
   </script>
-  <link rel="manifest" href="manifest.webmanifest?v=2026.12.11.1" />
+  <link rel="manifest" href="manifest.webmanifest?v=2026.12.11.2" />
   <meta name="theme-color" content="#1c6b3c" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="RemoteIFES" />
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=2026.12.11.1" />
-  <link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16.png?v=2026.12.11.1" />
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2026.12.11.1" />
-  <meta name="remoteifes-version" content="2026.12.11.1" />
-  <link rel="stylesheet" href="css/style.css?v=2026.12.11.1" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=2026.12.11.2" />
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16.png?v=2026.12.11.2" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2026.12.11.2" />
+  <meta name="remoteifes-version" content="2026.12.11.2" />
+  <link rel="stylesheet" href="css/style.css?v=2026.12.11.2" />
 </head>
 <body>
 
@@ -104,7 +104,7 @@
 
   <header class="topbar">
     <button type="button" id="homeBtn" class="home-btn" aria-label="Início">
-      <img src="assets/remoteifes-logo.png?v=2026.12.11.1" alt="RemoteIFES" />
+      <img src="assets/remoteifes-logo.png?v=2026.12.11.2" alt="RemoteIFES" />
       <span class="home-btn-title">RemoteIFES</span>
     </button>
     <div class="topbar-right">
@@ -170,7 +170,7 @@
             </div>
           </div>
           <div class="portal-footer">
-            <img src="assets/ifes-logo.png?v=2026.12.11.1" alt="Instituto Federal do Espírito Santo" />
+            <img src="assets/ifes-logo.png?v=2026.12.11.2" alt="Instituto Federal do Espírito Santo" />
             <span>Instituto Federal do Espírito Santo: controle de ar-condicionado do campus.</span>
           </div>
         </div>
@@ -745,6 +745,21 @@
               <input type="time" id="agendaHoraFim" value="18:00" />
             </div>
           </div>
+
+          <fieldset id="agendaSemanalRow" class="agenda-semanal hidden">
+            <legend>Repetir toda semana (opcional)</legend>
+            <div class="agenda-dias">
+              <label class="checkbox-label"><input type="checkbox" name="agendaDia" value="1" /> seg</label>
+              <label class="checkbox-label"><input type="checkbox" name="agendaDia" value="2" /> ter</label>
+              <label class="checkbox-label"><input type="checkbox" name="agendaDia" value="3" /> qua</label>
+              <label class="checkbox-label"><input type="checkbox" name="agendaDia" value="4" /> qui</label>
+              <label class="checkbox-label"><input type="checkbox" name="agendaDia" value="5" /> sex</label>
+              <label class="checkbox-label"><input type="checkbox" name="agendaDia" value="6" /> sáb</label>
+              <label class="checkbox-label"><input type="checkbox" name="agendaDia" value="0" /> dom</label>
+            </div>
+            <p class="hint">Sem dias marcados, o agendamento vale só para hoje. Com dias marcados, começa hoje e se repete nesses dias até ser desativado ou removido.</p>
+          </fieldset>
+          <p id="agendaCorteHint" class="hint hidden"></p>
 
           <label for="agendaTemperatura">Temperatura</label>
           <input type="number" id="agendaTemperatura" min="16" max="30" value="23" />
@@ -1376,14 +1391,14 @@
               <div class="config-list-icon" aria-hidden="true"><svg class="icone tom-atencao" aria-hidden="true"><use href="#i-power"></use></svg></div>
               <div class="config-list-content">
                 <div class="config-list-title">Desligamento diário automático</div>
-                <p class="config-list-desc">Uma vez por dia, no horário escolhido, desliga os ar-condicionados que ainda estiverem ligados. Não é um toque de recolher: quem religar depois do horário mantém o aparelho ligado até o desligamento do dia seguinte.</p>
+                <p class="config-list-desc">Uma vez por dia, no horário escolhido (23:00 por padrão), desliga os ar-condicionados que ainda estiverem ligados, com prioridade sobre qualquer agendamento. Quem religar manualmente depois do horário mantém o aparelho ligado até o desligamento do dia seguinte.</p>
                 <div class="config-list-body">
                   <label class="checkbox-label">
                     <input type="checkbox" id="cfgDesligamentoAtivo" /> Ativar o desligamento diário
                   </label>
 
                   <label for="cfgDesligamentoHora">Horário (Brasília)</label>
-                  <input type="time" id="cfgDesligamentoHora" step="60" value="00:00" />
+                  <input type="time" id="cfgDesligamentoHora" step="60" value="23:00" />
 
                   <label for="cfgDesligamentoEscopo">Salas</label>
                   <select id="cfgDesligamentoEscopo">
@@ -1396,7 +1411,7 @@
                     <div id="cfgDesligamentoSalasLista" class="desligamento-salas-lista"></div>
                   </fieldset>
 
-                  <p class="hint">Salas com agendamento em curso no horário são mantidas até o fim do agendamento. Um ESP32 offline recebe o desligamento quando reconectar. Se o servidor estiver parado no horário, o desligamento é aplicado uma vez quando ele voltar. Mudanças valem a partir do próximo horário.</p>
+                  <p class="hint">Um agendamento em curso no horário é encerrado, e nenhum agendamento pode manter o aparelho ligado depois dele: com horário a partir das 12:00, o período ligado deve terminar até o horário; antes das 12:00, não pode atravessá-lo. Um ESP32 offline recebe o desligamento quando reconectar. Se o servidor estiver parado no horário, o desligamento é aplicado uma vez quando ele voltar. Mudanças valem a partir do próximo horário.</p>
                   <p id="cfgDesligamentoSituacao" class="hint" role="status"></p>
                 </div>
               </div>
@@ -1424,6 +1439,11 @@
                     <input type="checkbox" id="cfgAutoLigar" checked /> Auto-ON: ajustar temperatura ou ativar o Turbo liga um ar-condicionado desligado
                   </label>
                   <p class="hint">Ativado por padrão. Com Auto-ON, mudar a temperatura ou ativar o Turbo em um aparelho desligado o liga e aplica o ajuste. Desativado, a temperatura alvo é guardada sem ligar o aparelho e o Turbo só pode ser alterado com o aparelho ligado. Desativar o Turbo nunca liga o aparelho.</p>
+
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="cfgAgendamentosSemanais" /> Agendamentos semanais: permitir agendamentos que se repetem em dias da semana
+                  </label>
+                  <p class="hint">Desativado, novos agendamentos semanais são recusados e os existentes deixam de ser executados, sem serem apagados; voltam a valer quando a opção for reativada.</p>
 
                   <div id="cfgAcessoRede" class="config-somente-leitura">
                     <p class="config-somente-leitura-titulo">Acesso de rede <span class="hint">(somente leitura)</span></p>
@@ -1661,47 +1681,47 @@
     </div>
   </div>
 
-  <script src="js/version.js?v=2026.12.11.1"></script>
-  <script src="js/icons.js?v=2026.12.11.1"></script>
-  <script src="js/state.js?v=2026.12.11.1"></script>
-  <script src="js/config.js?v=2026.12.11.1"></script>
-  <script src="js/toast.js?v=2026.12.11.1"></script>
-  <script src="js/server-status.js?v=2026.12.11.1"></script>
-  <script src="js/tempo.js?v=2026.12.11.1"></script>
-  <script src="js/rooms-data.js?v=2026.12.11.1"></script>
-  <script src="js/api.js?v=2026.12.11.1"></script>
-  <script src="js/rtstatus.js?v=2026.12.11.1"></script>
-  <script src="js/nav.js?v=2026.12.11.1"></script>
-  <script src="js/idle-timer.js?v=2026.12.11.1"></script>
-  <script src="js/a11y.js?v=2026.12.11.1"></script>
-  <script src="js/ui-dialog.js?v=2026.12.11.1"></script>
-  <script src="js/ui-status.js?v=2026.12.11.1"></script>
-  <script src="js/help.js?v=2026.12.11.1"></script>
-  <script src="js/screens/notifications.js?v=2026.12.11.1"></script>
-  <script src="js/screens/relatos.js?v=2026.12.11.1"></script>
-  <script src="js/screens/login.js?v=2026.12.11.1"></script>
-  <script src="js/screens/portal-funcoes.js?v=2026.12.11.1"></script>
-  <script src="js/screens/location.js?v=2026.12.11.1"></script>
-  <script src="js/screens/simple.js?v=2026.12.11.1"></script>
-  <script src="js/floorplan.js?v=2026.12.11.1"></script>
-  <script src="js/screens/floorplan.js?v=2026.12.11.1"></script>
-  <script src="js/screens/rooms.js?v=2026.12.11.1"></script>
-  <script src="js/screens/panel.js?v=2026.12.11.1"></script>
-  <script src="js/screens/schedule.js?v=2026.12.11.1"></script>
-  <script src="js/screens/grade.js?v=2026.12.11.1"></script>
-  <script src="js/screens/propriedade.js?v=2026.12.11.1"></script>
-  <script src="js/charts.js?v=2026.12.11.1"></script>
-  <script src="js/screens/monitoramento.js?v=2026.12.11.1"></script>
-  <script src="js/screens/heatmap.js?v=2026.12.11.1"></script>
-  <script src="js/screens/topologia.js?v=2026.12.11.1"></script>
-  <script src="js/screens/inicio.js?v=2026.12.11.1"></script>
-  <script src="js/screens/admin.js?v=2026.12.11.1"></script>
-  <script src="js/screens/esp32-admin.js?v=2026.12.11.1"></script>
-  <script src="js/screens/protocolos-ir-admin.js?v=2026.12.11.1"></script>
-  <script src="js/screens/manual.js?v=2026.12.11.1"></script>
-  <script src="js/screens/mobile-app.js?v=2026.12.11.1"></script>
-  <script src="js/account-menu.js?v=2026.12.11.1"></script>
-  <script src="js/router.js?v=2026.12.11.1"></script>
-  <script src="js/app.js?v=2026.12.11.1"></script>
+  <script src="js/version.js?v=2026.12.11.2"></script>
+  <script src="js/icons.js?v=2026.12.11.2"></script>
+  <script src="js/state.js?v=2026.12.11.2"></script>
+  <script src="js/config.js?v=2026.12.11.2"></script>
+  <script src="js/toast.js?v=2026.12.11.2"></script>
+  <script src="js/server-status.js?v=2026.12.11.2"></script>
+  <script src="js/tempo.js?v=2026.12.11.2"></script>
+  <script src="js/rooms-data.js?v=2026.12.11.2"></script>
+  <script src="js/api.js?v=2026.12.11.2"></script>
+  <script src="js/rtstatus.js?v=2026.12.11.2"></script>
+  <script src="js/nav.js?v=2026.12.11.2"></script>
+  <script src="js/idle-timer.js?v=2026.12.11.2"></script>
+  <script src="js/a11y.js?v=2026.12.11.2"></script>
+  <script src="js/ui-dialog.js?v=2026.12.11.2"></script>
+  <script src="js/ui-status.js?v=2026.12.11.2"></script>
+  <script src="js/help.js?v=2026.12.11.2"></script>
+  <script src="js/screens/notifications.js?v=2026.12.11.2"></script>
+  <script src="js/screens/relatos.js?v=2026.12.11.2"></script>
+  <script src="js/screens/login.js?v=2026.12.11.2"></script>
+  <script src="js/screens/portal-funcoes.js?v=2026.12.11.2"></script>
+  <script src="js/screens/location.js?v=2026.12.11.2"></script>
+  <script src="js/screens/simple.js?v=2026.12.11.2"></script>
+  <script src="js/floorplan.js?v=2026.12.11.2"></script>
+  <script src="js/screens/floorplan.js?v=2026.12.11.2"></script>
+  <script src="js/screens/rooms.js?v=2026.12.11.2"></script>
+  <script src="js/screens/panel.js?v=2026.12.11.2"></script>
+  <script src="js/screens/schedule.js?v=2026.12.11.2"></script>
+  <script src="js/screens/grade.js?v=2026.12.11.2"></script>
+  <script src="js/screens/propriedade.js?v=2026.12.11.2"></script>
+  <script src="js/charts.js?v=2026.12.11.2"></script>
+  <script src="js/screens/monitoramento.js?v=2026.12.11.2"></script>
+  <script src="js/screens/heatmap.js?v=2026.12.11.2"></script>
+  <script src="js/screens/topologia.js?v=2026.12.11.2"></script>
+  <script src="js/screens/inicio.js?v=2026.12.11.2"></script>
+  <script src="js/screens/admin.js?v=2026.12.11.2"></script>
+  <script src="js/screens/esp32-admin.js?v=2026.12.11.2"></script>
+  <script src="js/screens/protocolos-ir-admin.js?v=2026.12.11.2"></script>
+  <script src="js/screens/manual.js?v=2026.12.11.2"></script>
+  <script src="js/screens/mobile-app.js?v=2026.12.11.2"></script>
+  <script src="js/account-menu.js?v=2026.12.11.2"></script>
+  <script src="js/router.js?v=2026.12.11.2"></script>
+  <script src="js/app.js?v=2026.12.11.2"></script>
 </body>
 </html>

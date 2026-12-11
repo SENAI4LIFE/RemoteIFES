@@ -37,7 +37,7 @@ const adminSections = [
     tags: ["Agendamentos", "reserva", "conflito", "horário", "Grade"],
     verNoApp: "/agenda",
     corpo: [
-      { t: "p", texto: "<strong>Agenda</strong> cria reservas do dia atual no fuso de Brasília. <strong>Grade</strong> consulta, por sala e data, os períodos fixos entre 07:00 e 22:10. Na implementação atual não existe edição: para corrigir dados, exclua e recrie." },
+      { t: "p", texto: "<strong>Agenda</strong> cria reservas do dia atual no fuso de Brasília; com <strong>Agendamentos semanais</strong> ativado nas Configurações, marcar dias da semana faz a reserva se repetir nesses dias a partir de hoje. <strong>Grade</strong> consulta, por sala e data, os períodos fixos entre 07:00 e 22:10. Na implementação atual não existe edição: para corrigir dados, exclua e recrie." },
       { t: "fluxo", titulo: "Novo agendamento", itens: [
         { tipo: "screen", texto: "Agenda" },
         { tipo: "action", texto: "Sala" },
@@ -59,7 +59,8 @@ const adminSections = [
         "Use <strong>remover</strong> no agendamento desejado para remoção definitiva; recrie se precisar alterar sala, horário, temperatura ou modo.",
         "O período vale do início até o minuto anterior ao fim. Criado ou reativado com o intervalo de ligar em andamento, o agendamento liga o ar na próxima verificação (até 1 min) e desliga no fim; criado só depois de esse intervalo terminar, ele não liga nem desliga nada — a reserva, se ainda vigente, continua bloqueando a sala.",
         "Desativar ou remover um agendamento em curso libera a reserva e cancela o desligamento previsto para o fim; o ar-condicionado que ele já ligou continua ligado até um comando manual ou outro agendamento. Um ajuste manual do autor (ou de um admin) dentro do período não cancela o desligamento do fim.",
-        "Sobreposição com outro agendamento ativo na mesma sala e data é recusada.",
+        "Sobreposição com outro agendamento ativo na mesma sala, em qualquer dia em que os dois coincidam, é recusada.",
+        "O desligamento diário (23:00 por padrão) tem prioridade: um período ligado que passe desse horário é recusado, e um agendamento em curso nesse horário é desligado.",
         "Também são recusados horário invertido, intervalo de acionamento fora da reserva, temperatura fora dos limites, sala/data inválida e excesso do limite administrativo.",
       ] },
       { t: "nota", nivel: "atencao", texto: "A reserva ativa bloqueia o controle manual de outros usuários comuns. Admin pode intervir, portanto confira sala e horário antes de salvar ou excluir." },

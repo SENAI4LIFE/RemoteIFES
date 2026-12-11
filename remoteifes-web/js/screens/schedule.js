@@ -8,6 +8,16 @@ const agendaSalaSelect = document.getElementById("agendaSala");
 const agendaIntervaloRow = document.getElementById("agendaIntervaloRow");
 
 const agendaDataInput = document.getElementById("agendaData");
+const agendaSemanalRow = document.getElementById("agendaSemanalRow");
+const agendaCorteHint = document.getElementById("agendaCorteHint");
+
+const NOMES_DIAS_AGENDA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+let agendaOpcoes = { semanais: false, desligamentoDiario: null };
+
+function textoDiasAgenda(dias) {
+  const ordem = [1, 2, 3, 4, 5, 6, 0];
+  return ordem.filter((d) => dias.includes(d)).map((d) => NOMES_DIAS_AGENDA[d]).join(", ");
+}
 
 // Each list read gets a sequence number, and a confirmed removal is tagged with the current read's
 // number: a response issued before the removal still carries the deleted schedule and must not
@@ -20,6 +30,7 @@ const Schedule = {
   async aoAbrir() {
     agendaDataInput.value = Tempo.dataAtualBrasiliaISO().split("-").reverse().join("/");
     await this.carregarSalas();
+    await this.carregarOpcoes();
     await this.atualizarLimitesTemperatura();
     await this.carregarAgendamentos();
   },
@@ -32,6 +43,23 @@ const Schedule = {
       .map((s) => `<option value="${escapeHtml(s.sala)}">${escapeHtml(RoomsData.rotulo(s.sala))}: ${escapeHtml(s.nome)}</option>`)
       .join("");
     agendaSalaSelect.dataset.carregado = "1";
+  },
+
+  async carregarOpcoes() {
+    const resp = await Api.opcoesAgendamento();
+    if (resp && resp.ok) agendaOpcoes = { semanais: resp.semanais === true, desligamentoDiario: resp.desligamentoDiario || null };
+    agendaSemanalRow.classList.toggle("hidden", !agendaOpcoes.semanais);
+    if (!agendaOpcoes.semanais) document.querySelectorAll('input[name="agendaDia"]').forEach((caixa) => { caixa.checked = false; });
+    this.atualizarAvisoCorte();
+  },
+
+  atualizarAvisoCorte() {
+    const dd = agendaOpcoes.desligamentoDiario;
+    const vale = dd && dd.ativo && (dd.escopo === "todas" || (dd.salas || []).includes(agendaSalaSelect.value));
+    agendaCorteHint.classList.toggle("hidden", !vale);
+    agendaCorteHint.textContent = vale
+      ? `O desligamento diário das ${dd.hora} tem prioridade: os ar-condicionados desta sala são desligados nesse horário, mesmo com agendamento.`
+      : "";
   },
 
   async atualizarLimitesTemperatura() {
@@ -80,7 +108,10 @@ const Schedule = {
       const detalheModo = a.modo === "ligar_intervalo"
         ? `${MODO_NOME[a.modo]} (${escapeHtml(a.ligarInicio)}–${escapeHtml(a.ligarFim)})`
         : MODO_NOME[a.modo] || MODO_NOME.ligar_completo;
-      const dataFormatada = escapeHtml(String(a.data).split("-").reverse().join("/"));
+      const dias = Array.isArray(a.diasSemana) ? a.diasSemana : [];
+      const dataFormatada = dias.length
+        ? `toda ${escapeHtml(textoDiasAgenda(dias))}${agendaOpcoes.semanais ? "" : " (semanais desativados)"}`
+        : escapeHtml(String(a.data).split("-").reverse().join("/"));
 
       const li = document.createElement("li");
       li.innerHTML = `
@@ -118,6 +149,7 @@ const Schedule = {
 
 agendaSalaSelect.addEventListener("change", async () => {
   if (typeof Router !== "undefined") Router.sync();
+  Schedule.atualizarAvisoCorte();
   await Schedule.atualizarLimitesTemperatura();
   await Schedule.carregarAgendamentos();
 });
@@ -142,6 +174,8 @@ document.getElementById("criarAgendaBtn").addEventListener("click", async () => 
     ligarInicio: modo === "ligar_intervalo" ? document.getElementById("agendaLigarInicio").value : undefined,
     ligarFim: modo === "ligar_intervalo" ? document.getElementById("agendaLigarFim").value : undefined,
   };
+  const dias = Array.from(document.querySelectorAll('input[name="agendaDia"]:checked')).map((caixa) => Number(caixa.value));
+  if (agendaOpcoes.semanais && dias.length) dados.diasSemana = dias;
 
   const resp = await Api.criarAgendamento(dados);
   if (!resp.ok) {

@@ -92,6 +92,7 @@ function criarSchema() {
       modo TEXT NOT NULL DEFAULT 'ligar_completo',
       ligarInicio TEXT,
       ligarFim TEXT,
+      diasSemanais TEXT,
       ativo INTEGER NOT NULL DEFAULT 1,
       criadoEm TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -440,6 +441,10 @@ function migrarColunasAgendamentos() {
     }
     db.exec(`DELETE FROM agendamentos_execucoes WHERE agendamentoId IN (SELECT id FROM agendamentos WHERE data IS NULL)`);
     db.exec(`DELETE FROM agendamentos WHERE data IS NULL`);
+  }
+  // Weekly schedules: comma-separated weekdays (0 = Sunday) repeating from `data` onwards.
+  if (!colunas.includes("diasSemanais")) {
+    db.exec(`ALTER TABLE agendamentos ADD COLUMN diasSemanais TEXT`);
   }
   for (const antiga of ["diasSemana", "repeticao", "dataUnica"]) {
     if (colunas.includes(antiga)) {

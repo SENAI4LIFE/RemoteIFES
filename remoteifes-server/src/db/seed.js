@@ -1,6 +1,7 @@
 const db = require("../config/database");
 const logger = require("../utils/logger");
 const senhas = require("../utils/senhas");
+const { utcSqlite } = require("../utils/tempo");
 
 const SALAS_CAMPUS = require("./salasCampus");
 
@@ -52,9 +53,40 @@ function popularAdmin() {
   console.log("Seed: usuario superadmin criado.");
 }
 
+// One-time switch to the 23:00 daily shutdown. A database that never enabled the daily shutdown
+// (including one that only saved the old disabled default) gets it on from now on; an enabled
+// configuration chosen by an administrator is kept. The marker makes later choices final.
+const MARCA_DESLIGAMENTO_23H = "_desligamentoDiario23h";
+
+function ativarDesligamentoDiarioPadrao({ forcar = false } = {}) {
+  if (process.env.NODE_ENV === "test" && !forcar) return;
+  if (db.prepare("SELECT 1 FROM configuracoes WHERE chave = ?").get(MARCA_DESLIGAMENTO_23H)) return;
+  const linha = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'desligamentoDiario'").get();
+  let atual = null;
+  try {
+    atual = linha ? JSON.parse(linha.valor) : null;
+  } catch (erro) {}
+
+  const gravar = db.prepare(`INSERT INTO configuracoes (chave, valor) VALUES (?, ?)
+    ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`);
+  db.exec("BEGIN");
+  try {
+    if (!atual || atual.ativo !== true) {
+      gravar.run("desligamentoDiario", JSON.stringify({ ativo: true, hora: "23:00", escopo: "todas", salas: [], vigenteDesde: utcSqlite() }));
+      console.log("Seed: desligamento diário das 23:00 ativado para todas as salas.");
+    }
+    gravar.run(MARCA_DESLIGAMENTO_23H, JSON.stringify(utcSqlite()));
+    db.exec("COMMIT");
+  } catch (erro) {
+    db.exec("ROLLBACK");
+    throw erro;
+  }
+}
+
 function popularBanco() {
   popularSalas();
   popularAdmin();
+  ativarDesligamentoDiarioPadrao();
 }
 
-module.exports = { popularBanco };
+module.exports = { popularBanco, ativarDesligamentoDiarioPadrao };

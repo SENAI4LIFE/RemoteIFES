@@ -1,5 +1,5 @@
 const db = require("../config/database");
-const { buscar: buscarSala } = require("./salasService");
+const { buscar: buscarSala, agendamentoOcorreHoje, diasDoAgendamento } = require("./salasService");
 const { dataAtualBrasiliaISO, horaAtualBrasilia } = require("../utils/tempo");
 
 const MODOS_VALIDOS = ["reserva", "ligar_completo", "ligar_intervalo"];
@@ -32,9 +32,35 @@ function paraSaida(a) {
     modo: a.modo,
     ligarInicio: a.ligarInicio,
     ligarFim: a.ligarFim,
+    diasSemana: diasDoAgendamento(a),
     ativo: !!a.ativo,
   };
 }
+
+function semanaisAtivos() {
+  return require("./configuracoesService").obter().agendamentosSemanais === true;
+}
+
+function opcoes() {
+  const cfg = require("./configuracoesService").obter();
+  const dd = cfg.desligamentoDiario;
+  return {
+    semanais: cfg.agendamentosSemanais === true,
+    desligamentoDiario: { ativo: require("./desligamentoDiarioService").emVigor(dd), hora: dd.hora, escopo: dd.escopo, salas: dd.escopo === "selecionadas" ? dd.salas : [] },
+  };
+}
+
+function normalizarDiasSemana(valor) {
+  if (valor === undefined || valor === null) return [];
+  if (!Array.isArray(valor) || !valor.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) {
+    throw new Error("dias da semana inválidos: use números de 0 (domingo) a 6 (sábado)");
+  }
+  return [...new Set(valor)].sort((a, b) => a - b);
+}
+
+// Candidates for `dataISO`: single schedules of that date and weekly ones started on or before it.
+// Callers keep only those for which agendamentoOcorreHoje() holds.
+const FILTRO_DATA = "(a.data = ? OR (a.diasSemanais IS NOT NULL AND a.data <= ?))";
 
 function listar({ sala, usuarioId } = {}) {
   let query = `
@@ -59,16 +85,18 @@ function listar({ sala, usuarioId } = {}) {
 
 function salasComAgendamentoAtivo() {
   const hora = horaAtualBrasilia();
+  const hoje = dataAtualBrasiliaISO();
   const reservas = db.prepare(`
     SELECT a.*, u.nome AS usuarioNome, u.usuario AS usuarioLogin
     FROM agendamentos a
     JOIN usuarios u ON u.id = a.usuarioId
-    WHERE a.ativo = 1 AND a.data = ? AND a.horaInicio <= ? AND a.horaFim > ?
+    WHERE a.ativo = 1 AND ${FILTRO_DATA} AND a.horaInicio <= ? AND a.horaFim > ?
     ORDER BY a.id
-  `).all(dataAtualBrasiliaISO(), hora, hora);
+  `).all(hoje, hoje, hora, hora);
   const resultado = {};
   for (const ag of reservas) {
     if (Object.hasOwn(resultado, ag.sala)) continue;
+    if (!agendamentoOcorreHoje(ag, hoje)) continue;
     resultado[ag.sala] = {
       agendamentoId: ag.id,
       usuarioId: ag.usuarioId,
@@ -81,20 +109,38 @@ function salasComAgendamentoAtivo() {
   return resultado;
 }
 
+function compartilhamDia(a, b) {
+  const diasA = diasDoAgendamento(a);
+  const diasB = diasDoAgendamento(b);
+  if (!diasA.length && !diasB.length) return a.data === b.data;
+  if (diasA.length && diasB.length) return diasA.some((d) => diasB.includes(d));
+  const [unico, semanal, dias] = diasA.length ? [b, a, diasA] : [a, b, diasB];
+  return unico.data >= semanal.data && dias.includes(diaDaSemana(unico.data));
+}
+
+function diaDaSemana(dataISO) {
+  return new Date(`${dataISO}T12:00:00Z`).getUTCDay();
+}
+
+const NOMES_DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
 function validarConflito(sala, novoAg, ignorarId = null) {
   const existentes = db.prepare(`
-    SELECT * FROM agendamentos WHERE sala = ? AND ativo = 1 AND data = ? ${ignorarId ? "AND id != ?" : ""}
-  `).all(...(ignorarId ? [sala, novoAg.data, ignorarId] : [sala, novoAg.data]));
+    SELECT * FROM agendamentos WHERE sala = ? AND ativo = 1 ${ignorarId ? "AND id != ?" : ""}
+  `).all(...(ignorarId ? [sala, ignorarId] : [sala]));
 
   for (const ag of existentes) {
+    if (!compartilhamDia(novoAg, ag)) continue;
     const sobrepoe = novoAg.horaInicio < ag.horaFim && novoAg.horaFim > ag.horaInicio;
     if (sobrepoe) {
-      throw new Error(`conflito com outro agendamento já existente nesta sala em ${ag.data} (${ag.horaInicio}–${ag.horaFim})`);
+      const dias = diasDoAgendamento(ag);
+      const quando = dias.length ? `toda ${dias.map((d) => NOMES_DIAS[d]).join(", ")}` : `em ${ag.data}`;
+      throw new Error(`conflito com outro agendamento já existente nesta sala ${quando} (${ag.horaInicio}–${ag.horaFim})`);
     }
   }
 }
 
-function criar({ sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim }) {
+function criar({ sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim, diasSemana }) {
   if (typeof sala !== "string") throw new Error("sala inválida");
   const salaRow = buscarSala(sala);
   if (!salaRow) throw new Error("sala não encontrada");
@@ -104,6 +150,10 @@ function criar({ sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, 
   }
   if (data !== dataAtualBrasiliaISO()) {
     throw new Error("o agendamento só pode ser feito para o dia atual");
+  }
+  const dias = normalizarDiasSemana(diasSemana);
+  if (dias.length && !semanaisAtivos()) {
+    throw new Error("os agendamentos semanais estão desativados pela administração");
   }
 
   if (!horaValida(horaInicio) || !horaValida(horaFim)) {
@@ -143,13 +193,21 @@ function criar({ sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, 
     ligarInicioFinal = ligarInicio;
     ligarFimFinal = ligarFim;
   }
+  if (modoFinal !== "reserva") {
+    require("./desligamentoDiarioService").validarJanelaLigar(
+      sala,
+      ligarInicioFinal || horaInicio,
+      ligarFimFinal || horaFim
+    );
+  }
 
-  validarConflito(sala, { data, horaInicio, horaFim });
+  const diasSemanais = dias.length ? dias.join(",") : null;
+  validarConflito(sala, { data, horaInicio, horaFim, diasSemanais });
 
   const info = db.prepare(`
-    INSERT INTO agendamentos (sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim, ativo)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-  `).run(sala, usuarioId, data, horaInicio, horaFim, temp, modoFinal, ligarInicioFinal, ligarFimFinal);
+    INSERT INTO agendamentos (sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim, diasSemanais, ativo)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+  `).run(sala, usuarioId, data, horaInicio, horaFim, temp, modoFinal, ligarInicioFinal, ligarFimFinal, diasSemanais);
 
   return db.prepare("SELECT * FROM agendamentos WHERE id = ?").get(info.lastInsertRowid);
 }
@@ -202,23 +260,24 @@ function jaExecutadoHoje(agendamentoId, tipo, dataISO) {
   return !!linha;
 }
 
+// Schedules that turned a room on yesterday and never turned it off (server down at the end time).
+// For a weekly schedule, yesterday's occurrence is the one checked.
 function listarDesligamentosPendentesDeOntem(dataISO = dataAtualBrasiliaISO()) {
+  const ontem = db.prepare("SELECT date(?, '-1 day') AS d").get(dataISO).d;
+  const execucao = (tipo) => `
+    SELECT 1 FROM agendamentos_execucoes e
+    WHERE e.agendamentoId = a.id AND e.tipo = '${tipo}'
+      AND (e.dataExecucao = ? OR (e.dataExecucao IS NULL AND date(e.executadoEm, '-3 hours') = ?))`;
   return db.prepare(`
     SELECT a.*
     FROM agendamentos a
-    WHERE a.ativo = 1 AND a.modo != 'reserva' AND a.data = date(?, '-1 day')
-      AND EXISTS (
-        SELECT 1 FROM agendamentos_execucoes e
-        WHERE e.agendamentoId = a.id AND e.tipo = 'ligar'
-          AND (e.dataExecucao = a.data OR (e.dataExecucao IS NULL AND date(e.executadoEm, '-3 hours') = a.data))
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM agendamentos_execucoes e
-        WHERE e.agendamentoId = a.id AND e.tipo = 'desligar'
-          AND (e.dataExecucao = a.data OR (e.dataExecucao IS NULL AND date(e.executadoEm, '-3 hours') = a.data))
-      )
+    WHERE a.ativo = 1 AND a.modo != 'reserva' AND ${FILTRO_DATA}
+      AND EXISTS (${execucao("ligar")})
+      AND NOT EXISTS (${execucao("desligar")})
     ORDER BY a.horaInicio, a.id
-  `).all(dataISO);
+  `).all(ontem, ontem, ontem, ontem, ontem, ontem)
+    .filter((a) => agendamentoOcorreHoje(a, ontem))
+    .map((a) => ({ ...a, data: ontem }));
 }
 
 function listarAtivosParaAgendador(dataISO = dataAtualBrasiliaISO()) {
@@ -226,13 +285,14 @@ function listarAtivosParaAgendador(dataISO = dataAtualBrasiliaISO()) {
     SELECT a.*, u.usuario AS usuarioLogin
     FROM agendamentos a
     JOIN usuarios u ON u.id = a.usuarioId
-    WHERE a.ativo = 1 AND a.data = ?
+    WHERE a.ativo = 1 AND ${FILTRO_DATA}
     ORDER BY a.horaInicio, a.id
-  `).all(dataISO);
+  `).all(dataISO, dataISO).filter((a) => agendamentoOcorreHoje(a, dataISO));
 }
 
 module.exports = {
   listar,
+  opcoes,
   salasComAgendamentoAtivo,
   criar,
   buscarPorId,

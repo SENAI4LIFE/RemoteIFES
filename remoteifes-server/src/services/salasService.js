@@ -435,8 +435,18 @@ function listarEventosEsp({ sala, data } = {}) {
   return db.prepare(query).all(...params);
 }
 
-function agendamentoOcorreHoje(ag, dataISO) {
-  return ag.data === dataISO;
+function diasDoAgendamento(ag) {
+  if (!ag || typeof ag.diasSemanais !== "string" || !ag.diasSemanais) return [];
+  return ag.diasSemanais.split(",").map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+}
+
+// A weekly schedule repeats on its weekdays from its start date, only while the administration keeps
+// weekly schedules enabled.
+function agendamentoOcorreHoje(ag, dataISO, cfg = null) {
+  const dias = diasDoAgendamento(ag);
+  if (!dias.length) return ag.data === dataISO;
+  if ((cfg || configuracoesService.obter()).agendamentosSemanais !== true) return false;
+  return ag.data <= dataISO && dias.includes(new Date(`${dataISO}T12:00:00Z`).getUTCDay());
 }
 
 function bloqueioAtivo(sala) {
@@ -836,6 +846,7 @@ module.exports = {
   statusCompleto,
   bloqueioAtivo,
   agendamentoOcorreHoje,
+  diasDoAgendamento,
   aplicarComando,
   aplicarInicioAgendamento,
   intencaoAlteradaDesde,

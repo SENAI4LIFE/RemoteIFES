@@ -1,22 +1,24 @@
 const db = require("../config/database");
 const configuracoesService = require("./configuracoesService");
 const salasService = require("./salasService");
-const agendamentosService = require("./agendamentosService");
 const auditoriaService = require("./auditoriaService");
 const monitoramentoService = require("./monitoramentoService");
 const logger = require("../utils/logger");
 const { dataAtualBrasiliaISO, brasiliaParaUtcSqlite, utcSqlite, deslocarDataISO } = require("../utils/tempo");
 
-// Daily air conditioner shutdown: one durable OFF intent per day at the configured local time, not
-// a curfew. Each (date, time, room) occurrence is recorded in the same transaction as the room's
-// desired-state change, so a crash never marks unfinished work as done and never repeats it.
+// Daily air conditioner shutdown: one durable OFF intent per day at the configured local time
+// (23:00 by default). Each (date, time, room) occurrence is recorded in the same transaction as the
+// room's desired-state change, so a crash never marks unfinished work as done and never repeats it.
+//
+// The cutoff takes priority over schedules: a schedule never holds a room across it, a schedule
+// cannot be created to keep a room on past it, and the scheduler does not turn a room on from an
+// evening cutoff until midnight.
 //
 // Per room, the due occurrence resolves to one outcome:
 //   desligado            ON at the cutoff: desired state becomes OFF (version advances)
 //   ja_desligado         already OFF: nothing changes
-//   intencao_mais_nova   a manual/scheduled/system command after the cutoff instant wins
-//   agendamento_ativo    a schedule that turned the room on holds it across the cutoff; the
-//                        schedule's own OFF ends it
+//   intencao_mais_nova   a manual command (or a local failsafe) after the cutoff instant wins
+//   agendamento_ativo    historical only: schedules no longer hold a room across the cutoff
 // A manual ON after the occurrence was processed stays in effect until the next day's cutoff.
 
 const RESULTADOS = ["desligado", "ja_desligado", "intencao_mais_nova", "agendamento_ativo"];
@@ -63,20 +65,39 @@ function salasNoEscopo(cfg) {
   return todas.filter((s) => selecionadas.has(s.sala));
 }
 
-// Rooms held ON by a schedule whose turn-on window contains the cutoff and that actually turned the
-// room on that day (and has not turned it off yet).
-function salasMantidasPorAgendamento(data, hora) {
-  const mantidas = new Set();
-  for (const ag of agendamentosService.listarAtivosParaAgendador(data)) {
-    if (ag.modo === "reserva") continue;
-    const inicio = ag.modo === "ligar_intervalo" ? ag.ligarInicio : ag.horaInicio;
-    const fim = ag.modo === "ligar_intervalo" ? ag.ligarFim : ag.horaFim;
-    if (!(hora >= inicio && hora < fim)) continue;
-    if (!agendamentosService.jaExecutadoHoje(ag.id, "ligar", data)) continue;
-    if (agendamentosService.jaExecutadoHoje(ag.id, "desligar", data)) continue;
-    mantidas.add(ag.sala);
-  }
-  return mantidas;
+function emVigor(cfg) {
+  return cfg.ativo === true;
+}
+
+function salaNoEscopo(cfg, sala) {
+  return cfg.escopo === "todas" || cfg.salas.includes(sala);
+}
+
+// An evening cutoff (12:00 or later) closes the rest of the day: no turn-on window may reach past it.
+// A morning cutoff only forbids windows that contain it.
+const CORTE_NOTURNO_DESDE = "12:00";
+
+function janelaLigarPermitida(cfg, inicio, fim) {
+  if (cfg.hora >= CORTE_NOTURNO_DESDE) return fim <= cfg.hora;
+  return !(inicio < cfg.hora && cfg.hora < fim);
+}
+
+/**
+ * Refuses a turn-on window that would keep the room on past the daily shutdown.
+ * @throws {Error} with a user-facing message
+ */
+function validarJanelaLigar(sala, inicio, fim) {
+  const cfg = configuracao();
+  if (!emVigor(cfg) || !salaNoEscopo(cfg, sala)) return;
+  if (janelaLigarPermitida(cfg, inicio, fim)) return;
+  throw new Error(`o desligamento diário das ${cfg.hora} tem prioridade: o período em que o ar-condicionado fica ligado deve terminar até ${cfg.hora}`);
+}
+
+/** True when a scheduled turn-on at local time `hora` would fall after an evening cutoff. */
+function ligarAgendadoBloqueado(sala, hora) {
+  const cfg = configuracao();
+  if (!emVigor(cfg) || !salaNoEscopo(cfg, sala)) return false;
+  return cfg.hora >= CORTE_NOTURNO_DESDE && hora >= cfg.hora;
 }
 
 function auditar(ocorrencia, resumo) {
@@ -123,15 +144,13 @@ function verificar({ agora = new Date(), enviarAoDispositivo = true } = {}) {
   const pendentes = salasNoEscopo(cfg).filter((s) => !feitas.has(s.sala));
   if (!pendentes.length) return null;
 
-  const mantidasPorAgendamento = salasMantidasPorAgendamento(ocorrencia.data, ocorrencia.hora);
   const inserir = db.prepare("INSERT INTO desligamento_diario_execucoes (data, hora, sala, resultado) VALUES (?, ?, ?, ?)");
   const resumo = { ...Object.fromEntries(RESULTADOS.map((r) => [r, []])), falhas: [] };
 
   for (const sala of pendentes) {
     try {
       let resultado;
-      if (salasService.intencaoAlteradaDesde(sala.sala, ocorrencia.instante)) resultado = "intencao_mais_nova";
-      else if (mantidasPorAgendamento.has(sala.sala)) resultado = "agendamento_ativo";
+      if (salasService.intencaoAlteradaDesde(sala.sala, ocorrencia.instante, { incluirAgendamentos: false })) resultado = "intencao_mais_nova";
       else if (!sala.ligado) resultado = "ja_desligado";
       else resultado = "desligado";
 
@@ -192,4 +211,13 @@ function situacao(agora = new Date()) {
   };
 }
 
-module.exports = { verificar, situacao, ocorrenciaDevida, proximaOcorrencia, RESULTADOS };
+module.exports = {
+  verificar,
+  situacao,
+  ocorrenciaDevida,
+  proximaOcorrencia,
+  validarJanelaLigar,
+  ligarAgendadoBloqueado,
+  emVigor,
+  RESULTADOS,
+};

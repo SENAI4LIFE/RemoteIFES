@@ -268,7 +268,7 @@ Um administrador pode remover um proprietário a qualquer momento (o usuário pe
 
 ## Agendamentos
 
-Agendamentos são **diários**: cada agendamento vale para uma única data (sem recorrência semanal), sempre o dia atual no fuso horário de Brasília (`America/Sao_Paulo`), independentemente do fuso configurado no servidor. Apenas administradores podem criar, listar e gerenciar agendamentos — usuários comuns não têm acesso a essa funcionalidade, nem na interface nem na API.
+Agendamentos são criados para o dia atual no fuso horário de Brasília (`America/Sao_Paulo`), independentemente do fuso configurado no servidor. Um agendamento vale só para esse dia ou, se dias da semana forem marcados, **se repete toda semana** nesses dias a partir de hoje até ser desativado ou removido. Os agendamentos semanais dependem da opção **Agendamentos semanais** em `Administração > Sistema > Configurações` (superadministrador, **desativada por padrão**): desativada, novos agendamentos semanais são recusados e os existentes deixam de ser executados sem serem apagados. Conflitos são verificados em todos os dias em que dois agendamentos da sala coincidem. Apenas administradores podem criar, listar e gerenciar agendamentos — usuários comuns não têm acesso a essa funcionalidade, nem na interface nem na API.
 
 Cada agendamento reserva a sala durante um período (`horaInicio`–`horaFim`) e pode ser criado em um de três modos:
 
@@ -291,6 +291,7 @@ Regras do agendador, que verifica os agendamentos ativos a cada minuto:
 - **Só desliga quem ligou**: criado ou reativado com o intervalo de ligar em andamento, o agendamento liga em até um minuto e desliga no fim. Um agendamento que não chegou a ligar (criado depois do intervalo, ou perdido inteiro numa queda do servidor) não liga nem desliga nada, e nunca desliga um aparelho ligado à mão; sua reserva continua bloqueando a sala.
 - **Ajustes e desativação**: um ajuste manual dentro do período não cancela o desligamento do fim. Desativar ou remover um agendamento em curso libera a reserva e cancela esse desligamento, mas o que ele já ligou continua ligado. Um agendamento desativado fica salvo; o autor ou qualquer administrador pode reativá-lo, o que é recusado se houver conflito com outra reserva ativa na mesma sala e data.
 - **Queda do servidor**: se ele parar depois de ligar e só voltar no dia seguinte, o desligamento pendente é aplicado uma única vez ao iniciar, antes de qualquer ESP32 reconectar, a menos que uma intenção mais nova (comando manual, outro agendamento ou OFF local) tenha surgido depois da hora devida. Agendamentos desativados não são recuperados e nenhuma execução registrada se repete.
+- **Desligamento diário**: o [desligamento diário](#desligamento-diário-automático) tem prioridade. Com ele ativo para a sala, um agendamento cujo período ligado passe do horário (com horário a partir das 12:00) ou o atravesse (antes das 12:00) é recusado, um agendamento antigo em curso é desligado no horário e nenhum agendamento liga a sala entre um horário noturno e a meia-noite.
 - **Usuários comuns** não veem Agenda nem Grade: a reserva aparece como contorno na lista e na planta e como aviso no painel, e o servidor recusa seus comandos numa sala reservada por outra pessoa.
 
 ## Grade de Horários
@@ -309,19 +310,19 @@ O Turbo transmite o modo turbo suportado pelo protocolo IR da sala. A oscilaçã
 
 ## Desligamento Diário Automático
 
-O superadministrador pode configurar em `Administração > Sistema > Configurações` um **desligamento diário automático** (desativado por padrão): um horário do dia, no horário de Brasília (por exemplo `00:00`), e o escopo — **todas as salas** (inclusive as criadas depois) ou **salas selecionadas**. Nenhum outro papel vê ou altera essa opção.
+O superadministrador configura em `Administração > Sistema > Configurações` o **desligamento diário automático**: um horário do dia, no horário de Brasília (**23:00** por padrão), e o escopo — **todas as salas** (inclusive as criadas depois) ou **salas selecionadas**. Nenhum outro papel vê ou altera essa opção. Na primeira inicialização de uma versão com esta regra, o servidor ativa uma única vez o desligamento das 23:00 para todas as salas, a partir daquele instante, se ele ainda não estiver ativo; um desligamento já ativo é mantido como está, e escolhas posteriores do superadministrador (inclusive desativar) são definitivas.
 
-É um único comando de desligar por dia, e não um toque de recolher:
+É um único comando de desligar por dia, com prioridade sobre os agendamentos:
 
 - no horário configurado, cada sala do escopo que estiver ligada recebe a intenção de desligar (o estado desejado passa a desligado e a versão do estado avança); salas já desligadas não são tocadas;
 - quem religar a sala depois do horário mantém o aparelho ligado até o desligamento do dia seguinte;
 - se o servidor estava parado no horário, o desligamento perdido é aplicado **uma única vez** quando ele volta (o mais recente devido, do dia ou da véspera), e reinícios repetidos não o repetem;
-- um comando manual, de agendamento ou de outro desligamento posterior ao horário vale mais que um desligamento aplicado com atraso: a sala é mantida como está;
-- uma sala mantida ligada por um agendamento em curso no horário (o agendamento já ligou e ainda não desligou) é poupada — o desligamento do próprio agendamento encerra; agendamentos que começam depois do horário não são afetados;
+- um comando manual ou OFF local posterior ao horário vale mais que um desligamento aplicado com atraso: a sala é mantida como está; um comando de agendamento não conta;
+- um agendamento em curso no horário não poupa a sala: ela é desligada, e os agendamentos não podem mantê-la ligada depois do horário (veja [Agendamentos](#agendamentos));
 - ativar a opção ou mudar horário ou salas vale a partir da próxima ocorrência do novo horário, nunca retroativamente;
 - ESP32 offline no horário não desligam o aparelho ao reconectar: o estado desejado fica desligado, mas a partir do firmware 4.4.0 a placa não transmite o estado sincronizado na reconexão, então ele só chega ao aparelho com um novo comando, e até lá a sala aparece sem confirmação. Como em qualquer comando, a submissão ao socket não prova que o aparelho recebeu o infravermelho: a confirmação continua sendo o eco da placa.
 
-Cada sala processada fica registrada com o resultado (desligada, já desligada, mantida por comando posterior ou mantida por agendamento) na mesma transação da mudança de estado, de modo que uma queda no meio não marca como feito o que não foi feito nem repete o que já foi. A execução gera um evento de auditoria (`desligamento_diario_executado`) com a contagem por resultado, e cada desligamento aparece em `Logs > Comandos` com origem `desligamento_diario`. A tela de Configurações mostra o próximo horário e o resumo da última execução.
+Cada sala processada fica registrada com o resultado (desligada, já desligada ou mantida por comando posterior; execuções antigas podem mostrar "mantida por agendamento") na mesma transação da mudança de estado, de modo que uma queda no meio não marca como feito o que não foi feito nem repete o que já foi. A execução gera um evento de auditoria (`desligamento_diario_executado`) com a contagem por resultado, e cada desligamento aparece em `Logs > Comandos` com origem `desligamento_diario`. A tela de Configurações mostra o próximo horário e o resumo da última execução.
 
 ## Notificações
 
@@ -378,7 +379,7 @@ O servidor roda uma rotina de retenção a cada 6 horas (e uma vez na inicializa
 
 O histórico de monitoramento segue a mesma rotina. `monitoramento_amostras` guarda 48 horas, com limite de 6 000 linhas, e `monitoramento_horas` guarda 30 dias, com limite de 1 000 linhas, sempre consolidando as horas fechadas antes de apagar amostras.
 
-Usuários, salas, agendamentos do dia atual, configurações e relatos de problema não resolvidos nunca são removidos por essa rotina. A retenção de relatos resolvidos vem desligada e só apaga relatos já marcados como `resolvido` quando `RETENCAO_DIAS_RELATOS_RESOLVIDOS` recebe um número de dias. Notificações não lidas sobrevivem a `RETENCAO_DIAS_LOGS`, mas não a `RETENCAO_DIAS_NOTIFICACOES` (365 dias por padrão), para que uma caixa esquecida não cresça sem limite.
+Usuários, salas, agendamentos do dia atual, agendamentos semanais, configurações e relatos de problema não resolvidos nunca são removidos por essa rotina. A retenção de relatos resolvidos vem desligada e só apaga relatos já marcados como `resolvido` quando `RETENCAO_DIAS_RELATOS_RESOLVIDOS` recebe um número de dias. Notificações não lidas sobrevivem a `RETENCAO_DIAS_LOGS`, mas não a `RETENCAO_DIAS_NOTIFICACOES` (365 dias por padrão), para que uma caixa esquecida não cresça sem limite.
 
 As tabelas de histórico têm índices por data e hora, então a limpeza e as consultas por faixa de tempo continuam baratas com o banco cheio. Depois de uma limpeza o servidor trunca o WAL.
 
@@ -655,7 +656,8 @@ Estas configurações são armazenadas no banco (tabela `configuracoes`). A aba 
 | Configuração | Padrão | Descrição |
 |---|---|---|
 | Limite de temperatura | 23 °C a 25 °C | Intervalo permitido para qualquer comando de temperatura, manual ou agendado (aceita de 16 a 30 °C) |
-| Desligamento diário automático | **desativado** | Horário diário (Brasília) e escopo (todas as salas ou salas selecionadas) em que o servidor desliga uma vez os aparelhos ainda ligados; religar depois do horário vale até o dia seguinte (veja [Desligamento Diário Automático](#desligamento-diário-automático)) |
+| Desligamento diário automático | **ativado às 23:00** | Horário diário (Brasília) e escopo (todas as salas ou salas selecionadas) em que o servidor desliga uma vez os aparelhos ainda ligados; religar depois do horário vale até o dia seguinte (veja [Desligamento Diário Automático](#desligamento-diário-automático)) |
+| Agendamentos semanais | **desativado** | Permite agendamentos que se repetem em dias da semana (veja [Agendamentos](#agendamentos)) |
 | Auto-ON | **ativado** | Ajustar a temperatura ou ativar o Turbo num aparelho desligado o liga; instalações que ainda não têm a chave assumem ativado (veja [Limites de Temperatura e Turbo](#limites-de-temperatura-e-turbo)) |
 | Modo de teste | desativado em produção nova | Quando ativo, desliga a restrição de rede do IFES em produção, permitindo acessar o sistema de qualquer rede para fins de teste; deve permanecer desativado na operação definitiva. **Somente leitura no site**: altere no Console de Operações ou pelo terminal (veja [Restrição de Rede](#restrição-de-rede)) |
 | Redes autorizadas | vazia | Lista de faixas de IP em CIDR (ex.: `10.0.0.0/8`) liberadas quando o modo de teste está desativado. **Somente leitura no site**: altere no Console de Operações ou com `npm run redes` |

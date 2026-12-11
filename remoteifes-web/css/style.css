@@ -4746,3 +4746,8 @@ body.a11y-high-contrast .protocolos-ir-failsafe.ok { color: inherit; text-decora
 .topo-tabela th, .topo-tabela td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .topo-tabela tbody tr { cursor: pointer; }
 .topo-tabela tbody tr:focus-visible { outline: var(--focus-ring) solid var(--focus-color); outline-offset: -3px; }
+
+.agenda-semanal { margin: 12px 0 0; padding: 8px 10px 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.agenda-semanal legend { padding: 0 4px; font-size: calc(13px * var(--a11y-font-scale)); color: var(--text-muted); }
+.agenda-dias { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.agenda-dias .checkbox-label { margin: 2px 0; }

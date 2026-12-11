@@ -19,7 +19,8 @@ const PADROES = {
   modoManutencao: false,
   espCredenciaisObrigatorias: process.env.NODE_ENV !== "test",
   espApExigirCredencial: false,
-  desligamentoDiario: { ativo: false, hora: "00:00", escopo: "todas", salas: [], vigenteDesde: null },
+  agendamentosSemanais: false,
+  desligamentoDiario: { ativo: false, hora: "23:00", escopo: "todas", salas: [], vigenteDesde: null },
 };
 
 const ESCOPOS_DESLIGAMENTO_DIARIO = ["todas", "selecionadas"];
@@ -88,7 +89,7 @@ const LIMITES_NUMERICOS = {
   popupAvisoSegundos: [10, Infinity],
   limiarOnlineMinutos: [1, Infinity],
 };
-const CHAVES_BOOLEANAS_CRITICAS = ["modoTeste", "modoManutencao", "espCredenciaisObrigatorias", "espApExigirCredencial", "autoLigar"];
+const CHAVES_BOOLEANAS_CRITICAS = ["modoTeste", "modoManutencao", "espCredenciaisObrigatorias", "espApExigirCredencial", "autoLigar", "agendamentosSemanais"];
 const CHAVES_NUMERICAS_CRITICAS = ["temperaturaMinima", "temperaturaMaxima"];
 const CHAVES_LISTA_CRITICAS = ["redesAutorizadas"];
 const CHAVES_OBJETO = ["desligamentoDiario"];
@@ -102,6 +103,7 @@ function obter() {
   const linhas = db.prepare(`SELECT chave, valor FROM configuracoes`).all();
   const armazenado = {};
   for (const { chave, valor } of linhas) {
+    if (chave.startsWith("_")) continue;
     if (valor === null) {
       armazenado[chave] = null;
       continue;

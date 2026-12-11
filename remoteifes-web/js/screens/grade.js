@@ -45,7 +45,15 @@ const Grade = {
     const data = gradeDataInput.value;
     if (!sala || !data) return;
 
-    const agendamentos = (await Api.listarAgendamentos(sala)).filter((a) => a.ativo && a.data === data);
+    const [lista, opcoes] = await Promise.all([Api.listarAgendamentos(sala), Api.opcoesAgendamento()]);
+    const semanais = !!(opcoes && opcoes.ok && opcoes.semanais);
+    const diaSemana = new Date(`${data}T12:00:00Z`).getUTCDay();
+    const agendamentos = (Array.isArray(lista) ? lista : []).filter((a) => {
+      if (!a.ativo) return false;
+      const dias = Array.isArray(a.diasSemana) ? a.diasSemana : [];
+      if (!dias.length) return a.data === data;
+      return semanais && a.data <= data && dias.includes(diaSemana);
+    });
     const tabela = document.getElementById("gradeTabela");
 
     let html = `<thead><tr><th>Horário</th><th>${data.split("-").reverse().join("/")}</th></tr></thead><tbody>`;
