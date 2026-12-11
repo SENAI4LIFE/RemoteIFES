@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { tool, packageId } = require('./android-tools');
+const { classificarLinhasFatais } = require('./android-log-scan');
 const execFile = require('util').promisify(require('child_process').execFile);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function bounded(promise, ms, label) {
@@ -118,7 +119,7 @@ async function main() {
     let restarted = false;
     for (let attempt = 0; attempt < 15; attempt++) {
       await sleep(1000);
-      try { if (await shell('pidof', pkg)) { restarted = true; break; } } catch (_) {}
+      try { const pid = await shell('pidof', pkg); if (pid) { report.restartPid = pid.trim(); restarted = true; break; } } catch (_) {}
     }
     if (!restarted) throw new Error('No process within 15 seconds after restart');
     const finalUi = await dumpUi('final-ui');
@@ -139,9 +140,21 @@ async function main() {
       } catch (e) { report.errors.push(e.message); process.exitCode = 1; }
     }
     try {
-      const logs = await adb('logcat', '-d', '-v', 'threadtime');
+      // A freshly booted emulator has dropped the adb transport mid-dump; the log is read again
+      // before the run is failed, since without it no crash can be ruled out.
+      let logs = null;
+      const falhasLeitura = [];
+      for (let tentativa = 0; tentativa < 3 && logs === null; tentativa++) {
+        try { logs = await adb('logcat', '-d', '-v', 'threadtime'); }
+        catch (e) { falhasLeitura.push(e.message.split('\n')[0]); await sleep(2000); }
+      }
+      if (falhasLeitura.length) report.logcatReadRetries = falhasLeitura;
+      if (logs === null) throw new Error(`logcat could not be read: ${falhasLeitura.at(-1)}`);
       fs.writeFileSync(path.join(dir, 'logcat.txt'), logs);
-      report.fatalLogLines = logs.split('\n').filter(l => /FATAL EXCEPTION|ANR in |am_anr|Render process.*crash|Fatal signal/.test(l));
+      const pids = [...report.cycles.map((c) => c.pid), report.restartPid].filter(Boolean).flatMap((p) => String(p).trim().split(/\s+/));
+      const fatais = classificarLinhasFatais(logs, pkg, pids);
+      report.fatalLogLines = fatais.app;
+      report.otherProcessFatalLogLines = fatais.outros;
       if (report.fatalLogLines.length) { report.errors.push('Fatal log entries require review'); process.exitCode = 1; }
       report.webviewErrorLines = logs.split('\n').filter(l => /INFO:CONSOLE.*Uncaught |deviceready has not fired/.test(l));
       if (report.webviewErrorLines.length) { report.errors.push('WebView errors require review'); process.exitCode = 1; }

@@ -1525,7 +1525,7 @@ Registre APK/SHA-256, API, versão Android, ABI, WebView, resolução/densidade,
 - `INSTALL_FAILED_VERSION_DOWNGRADE`: use versionCode maior. Não use `-d` para validar o fluxo normal.
 - Tela sem servidor: confirme a origem **dentro do APK**, CORS/WebSocket e alcance de rede do Android; localhost do aparelho não alcança o servidor do host. **Acesso ao servidor recusado** indica que o servidor respondeu e fechou o WebSocket com 4003: a origem do app (`http://localhost` ou `https://localhost`) não está em `CORS_ORIGIN` ou a rede do aparelho não é autorizada.
 - TLS inválido: corrija certificado/cadeia/hostname no servidor; não desabilite validação.
-- ANR de System UI ou timeout ADB: preserve logs e diferencie infraestrutura de falha do pacote. Não marque um teste interrompido como aprovado.
+- ANR de System UI ou timeout ADB: preserve logs e diferencie infraestrutura de falha do pacote. Não marque um teste interrompido como aprovado. O `test-android.js` reprova só por crash, ANR ou sinal fatal do próprio app (`fatalLogLines`); ANRs de serviços do sistema no emulador recém-iniciado ficam em `otherProcessFatalLogLines` no `report.json`, e a leitura do logcat é repetida até três vezes antes de reprovar.
 - Execução interrompida: confira `config.xml`, sincronize `www/`, remova arquivos temporários de assinatura e restaure eventuais overrides de `wm size/density` e `settings` no dispositivo de teste.
 
 #### iOS e recursos visuais
