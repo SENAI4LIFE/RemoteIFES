@@ -33,12 +33,13 @@ ManualContent.registrar([
     id: "estados-sala",
     titulo: "Entender os estados da sala",
     categoria: "salas",
-    tags: ["online", "offline", "ligado", "desligado", "reservada", "visualização", "sem comandos"],
+    tags: ["online", "offline", "ligado", "desligado", "reservada", "visualização", "sem comandos", "não configurado"],
     corpo: [
       { t: "p", texto: "Cada sala mostra duas coisas distintas: a <strong>presença</strong> do ESP32 (online/offline: a placa foi vista há pouco pelo servidor) e o <strong>estado desejado</strong> guardado no servidor (ligado/desligado, temperatura-alvo). Nenhum dos dois é a medição do aparelho: a placa confirma que aplicou o estado, e o efeito no ar-condicionado só se confere no local." },
       { t: "tabela", cabecalho: ["Estado", "Como interpretar e agir"], linhas: [
         ["online · ligado", "a placa foi vista há pouco e o estado desejado é ligado; no painel, reticências indicam que a placa ainda não confirmou"],
         ["online · desligado", "a placa foi vista há pouco e o estado desejado é desligado"],
+        ["não configurado (painel, ponto amarelo)", "o controle está conectado, mas ainda não foi configurado para o modelo do ar-condicionado desta sala: avise a administração"],
         ["online, sem comandos (painel)", "a placa foi vista há pouco, mas está sem canal de comandos: um comando é guardado e entregue quando ela reconectar, e o painel avisa"],
         ["offline", "o servidor não vê o controlador; um comando é guardado e aplicado na reconexão — não insista repetindo"],
         ["reservada / agendamento ativo", "outro usuário pode bloquear seu controle até o horário indicado (o minuto do fim já é livre)"],

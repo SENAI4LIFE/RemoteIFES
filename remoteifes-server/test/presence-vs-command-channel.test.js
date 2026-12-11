@@ -165,3 +165,10 @@ test("when the socket reconnects, the channel returns, the observing panel is no
   assert.ok(await ate(() => painel.statuses().at(-1).canalComandos === false && painel.statuses().at(-1).online === false));
   painel.ws.close();
 });
+
+test("the room status says whether the room has an IR protocol for the controller", () => {
+  sala("PC-PROTO", "AA:BB:CC:00:0F:01");
+  assert.equal(status("PC-PROTO").protocoloCadastrado, true);
+  db.prepare("UPDATE salas SET irProtocolo = NULL WHERE sala = 'PC-PROTO'").run();
+  assert.equal(status("PC-PROTO").protocoloCadastrado, false);
+});

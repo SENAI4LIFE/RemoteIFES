@@ -917,6 +917,9 @@ button.btn:disabled {
   flex-shrink: 0;
 }
 .ac-remote-conn:has(#conexaoValue.on) .ac-remote-conn-dot { background: #4caf6b; }
+.ac-remote-conn[data-estado="offline"] .ac-remote-conn-dot { background: #e5736a; }
+.ac-remote-conn[data-estado="sem-protocolo"] .ac-remote-conn-dot,
+.ac-remote-conn[data-estado="sem-canal"] .ac-remote-conn-dot { background: #f2b84b; }
 
 .choice-row {
   display: flex;

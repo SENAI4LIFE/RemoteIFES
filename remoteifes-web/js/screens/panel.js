@@ -104,13 +104,26 @@ function aplicarStatusNoPainel(status) {
     ? `${temperaturaAmbiente.toFixed(1)} °C`
     : "— °C";
 
+  // One discreet dot for the controller: online, offline, or online without an IR protocol (the
+  // appliance's model was not configured yet, so commands cannot reach it).
   const conexao = document.getElementById("conexaoValue");
   const semCanal = !!status.online && status.canalComandos === false;
-  conexao.textContent = !status.online ? "offline" : semCanal ? "online, sem comandos" : "online";
-  conexao.className = `status-badge ${status.online && !semCanal ? "on" : "off"}`;
-  conexao.parentElement.title = semCanal
-    ? "O ESP32 foi visto há pouco, mas não tem canal de comandos agora: comandos ficam salvos até ele reconectar"
-    : "Conexão do dispositivo";
+  const semProtocolo = !!status.online && status.protocoloCadastrado === false;
+  const estadoConexao = !status.online ? "offline" : semProtocolo ? "sem-protocolo" : semCanal ? "sem-canal" : "online";
+  conexao.textContent = {
+    offline: "offline",
+    "sem-protocolo": "não configurado",
+    "sem-canal": "online, sem comandos",
+    online: "online",
+  }[estadoConexao];
+  conexao.className = `status-badge ${estadoConexao === "online" ? "on" : "off"}`;
+  conexao.parentElement.dataset.estado = estadoConexao;
+  conexao.parentElement.title = {
+    offline: "O controle desta sala está desconectado",
+    "sem-protocolo": "O controle está conectado, mas ainda não foi configurado para o modelo deste ar-condicionado. Avise a administração.",
+    "sem-canal": "O ESP32 foi visto há pouco, mas não tem canal de comandos agora: comandos ficam salvos até ele reconectar",
+    online: "O controle desta sala está conectado",
+  }[estadoConexao];
 
   const badge = document.getElementById("statusValue");
   badge.textContent = status.ligado ? "ligado" : "desligado";

@@ -118,6 +118,7 @@ ManualContent.registrar([
         ["Sessão encerrada", "inatividade, troca de senha, reinício do servidor ou ação administrativa fecham a sessão", "entre novamente; se repetir sem motivo, relate o horário"],
         ["Site sem servidor", "rede do aparelho e origem do servidor; a reconexão é automática", "aguarde; se persistir de vários aparelhos, avise a equipe (o servidor pode estar fora)"],
         ["Uma sala offline", "só o controlador daquela sala não está sendo visto pelo servidor; comandos ficam guardados", "não repita comandos já aceitos; informe sala e horário — admins conferem Logs > Dispositivos"],
+        ["Sala “não configurado”", "o controle está conectado, mas o modelo do ar-condicionado ainda não foi configurado no sistema", "informe a sala à administração"],
         ["Sala “online, sem comandos”", "a placa foi vista há pouco, mas está sem canal de comandos; o comando fica guardado", "aguarde a reconexão; se persistir, informe a sala"],
         ["Controle desabilitado", "permissão geral, restrição da sala, reserva ativa de outro usuário, limites de temperatura e, sem Auto-ON, aparelho desligado para Turbo", "peça acesso ao proprietário da sala ou a um admin; reserva termina no horário mostrado"],
         ["Comando aceito, sem efeito físico", "offline ou “online, sem comandos” (pendente para a reconexão) e reticências de confirmação; se a placa confirmou e o aparelho não respondeu, o sinal infravermelho não é medido", "confira o aparelho no local e relate sala e horário"],

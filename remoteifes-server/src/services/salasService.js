@@ -502,6 +502,7 @@ function statusCompleto(sala, requisitante, contexto = null) {
     acessoRestrito: !!salaRow.acessoRestrito,
     podeControlarEsta: usuarioPodeControlarSala(requisitante, sala, contexto),
     canalComandos: require("./deviceHub").canalDeComandos(salaRow.sala),
+    protocoloCadastrado: Number.isInteger(salaRow.irProtocolo),
     dispositivoConfirmou: require("./deviceHub").estadoConfirmado(salaRow),
     bloqueio: bloqueio
       ? {
