@@ -4751,3 +4751,39 @@ body.a11y-high-contrast .protocolos-ir-failsafe.ok { color: inherit; text-decora
 .agenda-semanal legend { padding: 0 4px; font-size: calc(13px * var(--a11y-font-scale)); color: var(--text-muted); }
 .agenda-dias { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .agenda-dias .checkbox-label { margin: 2px 0; }
+
+/* Room search on the room-selection screens: a search field with a suggestion popup. */
+.room-search { position: relative; max-width: 30rem; margin: 0 0 16px; }
+.room-search-label { margin-top: 0; }
+.room-search-input { max-width: none; }
+.room-search-list {
+  position: absolute;
+  z-index: 40;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: min(22rem, 60vh);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-2);
+}
+.room-search-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: var(--tap-min);
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.room-search-list li[aria-selected="true"], .room-search-list li:hover { background: var(--surface-muted); }
+.room-search-titulo { color: var(--text); font-size: calc(15px * var(--a11y-font-scale)); font-weight: 600; }
+.room-search-detalhe { color: var(--text-muted); font-size: calc(13px * var(--a11y-font-scale)); }
+.room-search-vazio { margin: 6px 0 0; }

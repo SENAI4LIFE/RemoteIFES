@@ -816,18 +816,21 @@ const Admin = {
   },
 
   filtrarMacsList(query) {
-    const normalizar = (texto) => texto
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .trim();
-
-    const termo = normalizar(query);
+    const termo = textoBusca(query).trim();
+    const termoCompacto = compactoBusca(termo);
+    const fragmentos = termo.split(/\s+/).filter(Boolean);
     const itens = document.querySelectorAll("#macsList > li");
     let visiveis = 0;
 
+    // Same tolerance as the room search: "b308" or "B 308" finds B-308, and every word typed must
+    // appear somewhere in the row (code, name, MAC or status).
     itens.forEach((li) => {
-      const corresponde = termo === "" || normalizar(li.textContent).includes(termo);
+      const texto = textoBusca(li.textContent);
+      const compacto = compactoBusca(texto);
+      const corresponde = termo === ""
+        || texto.includes(termo)
+        || (termoCompacto && compacto.includes(termoCompacto))
+        || fragmentos.every((f) => texto.includes(f));
       li.classList.toggle("hidden", !corresponde);
       if (corresponde) visiveis++;
     });
