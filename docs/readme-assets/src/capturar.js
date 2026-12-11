@@ -259,6 +259,18 @@ async function semear() {
   ];
   for (const [token, ag] of dia) await api(token, "POST", "/agendamentos", { sala: "A-107", data: agora.data, ...ag });
 
+  // The administrator's own paused booking for A-110, so the Agenda offers to repeat it. Suggestions
+  // skip windows already over, so a late capture moves it to the rest of the day.
+  const tarde = agoraBrasilia(10);
+  if (agora.hora >= "19:00" && (tarde.data !== agora.data || tarde.hora >= "23:50")) {
+    throw new Error("the schedule suggestion needs a window still open today: capture before 23:40 Brasília time");
+  }
+  const janela = agora.hora < "19:00" ? { horaInicio: "19:10", horaFim: "20:50" } : { horaInicio: tarde.hora, horaFim: "23:59" };
+  const pausado = await api(admin, "POST", "/agendamentos", {
+    sala: "A-110", data: agora.data, temperatura: 23, modo: "ligar_completo", ...janela,
+  });
+  await api(admin, "PATCH", `/agendamentos/${pausado.agendamento.id}`, { ativo: false });
+
   // Firmware 4.3.0 published: A-107 (4.2.0) and the harness board A-108 (4.0.0) can update.
   await api(null, "POST", "/__e2e/publicar-firmware?versao=4.3.0");
 
@@ -322,6 +334,15 @@ const CAPTURAS = [
     rota: "#/agenda/A-107",
     pronto: "#agendaList li",
     recorte: (page) => caixaDe(page, ["#agendaList"]),
+    largura: 790,
+  },
+  {
+    nome: "schedule-suggestions",
+    conta: "admin",
+    viewport: { width: 620, height: 1200 },
+    rota: "#/agenda/A-107",
+    pronto: "#agendaSugestoesList li",
+    recorte: (page) => caixaDe(page, ["#agendaSugestoes"]),
     largura: 790,
   },
   {
