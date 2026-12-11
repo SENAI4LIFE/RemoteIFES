@@ -1,10 +1,9 @@
 {
-  "versionName": "1.1.0",
-  "versionCode": 10100,
-  "releaseDate": "2026-12-10",
+  "versionName": "1.2.0",
+  "versionCode": 10200,
+  "releaseDate": "2026-12-11",
   "notes": [
-    "Manter conectado neste aparelho: o aplicativo volta a entrar sozinho depois que a sessão expira, sem pedir login e senha de novo; Sair esquece o aparelho.",
-    "Reconexão ao retomar o aplicativo e recusa de acesso (4003) mais claras; novas tentativas automáticas quando o servidor está ocupado.",
-    "Os dados do aplicativo ficam fora do backup do Android."
+    "Sugestões para você na Agenda: repita um agendamento recente ou use um horário frequente do seu próprio histórico.",
+    "Use uma sugestão para preencher o formulário ou agende para hoje com um toque quando o horário estiver disponível."
   ]
 }

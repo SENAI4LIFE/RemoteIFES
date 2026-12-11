@@ -1,6 +1,7 @@
 const express = require("express");
 const { exigirLogin, exigirAdmin } = require("../middlewares/auth");
 const agendamentosService = require("../services/agendamentosService");
+const recomendacoesAgendamentoService = require("../services/recomendacoesAgendamentoService");
 const auditoriaService = require("../services/auditoriaService");
 const logger = require("../utils/logger");
 
@@ -25,6 +26,11 @@ router.get("/agendamentos", (req, res) => {
 
 router.get("/agendamentos/opcoes", (req, res) => {
   res.json({ ok: true, ...agendamentosService.opcoes() });
+});
+
+router.get("/agendamentos/recomendacoes", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ ok: true, ...recomendacoesAgendamentoService.recomendar(req.usuario.id) });
 });
 
 router.post("/agendamentos", (req, res) => {

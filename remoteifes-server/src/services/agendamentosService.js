@@ -19,6 +19,28 @@ function horaValida(valor) {
   return typeof valor === "string" && HORA_REGEX.test(valor);
 }
 
+function erroHorarioAgendamento(horaInicio, horaFim) {
+  if (!horaValida(horaInicio) || !horaValida(horaFim)) {
+    return "horário inválido: use o formato HH:MM (00:00–23:59)";
+  }
+  if (horaInicio >= horaFim) return "horário inválido: início deve ser antes do fim";
+  return null;
+}
+
+function normalizarModo(modo) {
+  return MODOS_VALIDOS.includes(modo) ? modo : "ligar_completo";
+}
+
+function erroIntervaloLigar(horaInicio, horaFim, ligarInicio, ligarFim) {
+  if (!horaValida(ligarInicio) || !horaValida(ligarFim) || ligarInicio >= ligarFim) {
+    return "intervalo para ligar o ar-condicionado inválido";
+  }
+  if (ligarInicio < horaInicio || ligarFim > horaFim) {
+    return "o intervalo para ligar deve estar dentro do período reservado";
+  }
+  return null;
+}
+
 function paraSaida(a) {
   return {
     id: a.id,
@@ -124,24 +146,39 @@ function diaDaSemana(dataISO) {
 
 const NOMES_DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
+function agendamentosConflitam(novoAg, existente, semanais) {
+  // Paused weekly schedules never run, so they do not block one-off bookings; on reactivation the
+  // one-off booking wins over the weekly occurrence it overlaps (see agendamentoOcorreHoje).
+  return novoAg.horaInicio < existente.horaFim && novoAg.horaFim > existente.horaInicio
+    && (semanais || !diasDoAgendamento(existente).length) && compartilhamDia(novoAg, existente);
+}
+
 function validarConflito(sala, novoAg, ignorarId = null) {
   const existentes = db.prepare(`
     SELECT * FROM agendamentos WHERE sala = ? AND ativo = 1 ${ignorarId ? "AND id != ?" : ""}
-  `).all(...(ignorarId ? [sala, ignorarId] : [sala]));
+      AND horaInicio < ? AND horaFim > ?
+    ORDER BY id
+  `).iterate(...(ignorarId ? [sala, ignorarId] : [sala]), novoAg.horaFim, novoAg.horaInicio);
 
-  // Paused weekly schedules never run, so they do not block one-off bookings; on reactivation the
-  // one-off booking wins over the weekly occurrence it overlaps (see agendamentoOcorreHoje).
   const semanais = semanaisAtivos();
   for (const ag of existentes) {
-    if (!semanais && diasDoAgendamento(ag).length) continue;
-    if (!compartilhamDia(novoAg, ag)) continue;
-    const sobrepoe = novoAg.horaInicio < ag.horaFim && novoAg.horaFim > ag.horaInicio;
-    if (sobrepoe) {
+    if (agendamentosConflitam(novoAg, ag, semanais)) {
       const dias = diasDoAgendamento(ag);
       const quando = dias.length ? `toda ${dias.map((d) => NOMES_DIAS[d]).join(", ")}` : `em ${ag.data}`;
       throw new Error(`conflito com outro agendamento já existente nesta sala ${quando} (${ag.horaInicio}–${ag.horaFim})`);
     }
   }
+}
+
+function erroLimiteAtivos(usuarioId) {
+  const { n } = db.prepare(`
+    SELECT COUNT(*) AS n FROM (
+      SELECT 1 FROM agendamentos WHERE usuarioId = ? AND ativo = 1 LIMIT ?
+    )
+  `).get(usuarioId, MAX_ATIVOS_POR_USUARIO);
+  return n >= MAX_ATIVOS_POR_USUARIO
+    ? `limite de ${MAX_ATIVOS_POR_USUARIO} agendamentos ativos por usuário atingido; remova ou desative agendamentos antigos`
+    : null;
 }
 
 function criar({ sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim, diasSemana }) {
@@ -160,12 +197,8 @@ function criar({ sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, 
     throw new Error("os agendamentos semanais estão desativados pela administração");
   }
 
-  if (!horaValida(horaInicio) || !horaValida(horaFim)) {
-    throw new Error("horário inválido: use o formato HH:MM (00:00–23:59)");
-  }
-  if (horaInicio >= horaFim) {
-    throw new Error("horário inválido: início deve ser antes do fim");
-  }
+  const erroHorario = erroHorarioAgendamento(horaInicio, horaFim);
+  if (erroHorario) throw new Error(erroHorario);
 
   const configuracoesService = require("./configuracoesService");
   const { minima, maxima } = configuracoesService.limitesEfetivosDaSala(salaRow);
@@ -174,26 +207,16 @@ function criar({ sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, 
     throw new Error(`temperatura deve estar entre ${minima} e ${maxima}`);
   }
 
-  const ativosDoUsuario = db
-    .prepare("SELECT COUNT(*) AS n FROM agendamentos WHERE usuarioId = ? AND ativo = 1")
-    .get(usuarioId).n;
-  if (ativosDoUsuario >= MAX_ATIVOS_POR_USUARIO) {
-    throw new Error(
-      `limite de ${MAX_ATIVOS_POR_USUARIO} agendamentos ativos por usuário atingido; remova ou desative agendamentos antigos`
-    );
-  }
+  const erroLimite = erroLimiteAtivos(usuarioId);
+  if (erroLimite) throw new Error(erroLimite);
 
-  const modoFinal = modo && MODOS_VALIDOS.includes(modo) ? modo : "ligar_completo";
+  const modoFinal = normalizarModo(modo);
   let ligarInicioFinal = null;
   let ligarFimFinal = null;
 
   if (modoFinal === "ligar_intervalo") {
-    if (!horaValida(ligarInicio) || !horaValida(ligarFim) || ligarInicio >= ligarFim) {
-      throw new Error("intervalo para ligar o ar-condicionado inválido");
-    }
-    if (ligarInicio < horaInicio || ligarFim > horaFim) {
-      throw new Error("o intervalo para ligar deve estar dentro do período reservado");
-    }
+    const erroIntervalo = erroIntervaloLigar(horaInicio, horaFim, ligarInicio, ligarFim);
+    if (erroIntervalo) throw new Error(erroIntervalo);
     ligarInicioFinal = ligarInicio;
     ligarFimFinal = ligarFim;
   }
@@ -295,6 +318,12 @@ function listarAtivosParaAgendador(dataISO = dataAtualBrasiliaISO()) {
 }
 
 module.exports = {
+  agendamentosConflitam,
+  diaDaSemana,
+  erroHorarioAgendamento,
+  erroIntervaloLigar,
+  erroLimiteAtivos,
+  normalizarModo,
   listar,
   opcoes,
   salasComAgendamentoAtivo,

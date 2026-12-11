@@ -146,4 +146,4 @@ function estatisticasTabelas() {
   return cacheEstatisticas;
 }
 
-module.exports = { executarLimpezaRetencao, aplicarLimite, normalizarDiasRetencao, estatisticasTabelas, LIMITES_LINHAS, diasAuditoria };
+module.exports = { executarLimpezaRetencao, aplicarLimite, normalizarDiasRetencao, estatisticasTabelas, LIMITES_LINHAS, DIAS_AGENDAMENTOS, diasAuditoria };

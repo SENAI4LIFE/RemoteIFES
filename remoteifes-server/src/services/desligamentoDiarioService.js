@@ -82,15 +82,18 @@ function janelaLigarPermitida(cfg, inicio, fim) {
   return !(inicio < cfg.hora && cfg.hora < fim);
 }
 
+function erroJanelaLigar(sala, inicio, fim, cfg = configuracao()) {
+  if (!emVigor(cfg) || !salaNoEscopo(cfg, sala) || janelaLigarPermitida(cfg, inicio, fim)) return null;
+  return `o desligamento diário das ${cfg.hora} tem prioridade: o período em que o ar-condicionado fica ligado deve terminar até ${cfg.hora}`;
+}
+
 /**
  * Refuses a turn-on window that would keep the room on past the daily shutdown.
  * @throws {Error} with a user-facing message
  */
 function validarJanelaLigar(sala, inicio, fim) {
-  const cfg = configuracao();
-  if (!emVigor(cfg) || !salaNoEscopo(cfg, sala)) return;
-  if (janelaLigarPermitida(cfg, inicio, fim)) return;
-  throw new Error(`o desligamento diário das ${cfg.hora} tem prioridade: o período em que o ar-condicionado fica ligado deve terminar até ${cfg.hora}`);
+  const erro = erroJanelaLigar(sala, inicio, fim);
+  if (erro) throw new Error(erro);
 }
 
 /** True when a scheduled turn-on at local time `hora` would fall after an evening cutoff. */
@@ -216,6 +219,7 @@ module.exports = {
   situacao,
   ocorrenciaDevida,
   proximaOcorrencia,
+  erroJanelaLigar,
   validarJanelaLigar,
   ligarAgendadoBloqueado,
   emVigor,

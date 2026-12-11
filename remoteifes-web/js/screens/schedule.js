@@ -10,9 +10,13 @@ const agendaIntervaloRow = document.getElementById("agendaIntervaloRow");
 const agendaDataInput = document.getElementById("agendaData");
 const agendaSemanalRow = document.getElementById("agendaSemanalRow");
 const agendaCorteHint = document.getElementById("agendaCorteHint");
+const agendaSugestoes = document.getElementById("agendaSugestoes");
+const agendaSugestoesList = document.getElementById("agendaSugestoesList");
 
 const NOMES_DIAS_AGENDA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const DIAS_SUGESTAO = ["aos domingos", "às segundas", "às terças", "às quartas", "às quintas", "às sextas", "aos sábados"];
 let agendaOpcoes = { semanais: false, desligamentoDiario: null };
+let agendaLeituraSugestoes = 0;
 
 function textoDiasAgenda(dias) {
   const ordem = [1, 2, 3, 4, 5, 6, 0];
@@ -28,11 +32,14 @@ const agendaRemovidos = new Map();
 
 const Schedule = {
   async aoAbrir() {
+    agendaLeituraSugestoes++;
+    agendaSugestoes.classList.add("hidden");
+    agendaSugestoesList.replaceChildren();
     agendaDataInput.value = Tempo.dataAtualBrasiliaISO().split("-").reverse().join("/");
     await this.carregarSalas();
     await this.carregarOpcoes();
     await this.atualizarLimitesTemperatura();
-    await this.carregarAgendamentos();
+    await Promise.all([this.carregarAgendamentos(), this.carregarSugestoes()]);
   },
 
   async carregarSalas() {
@@ -63,8 +70,10 @@ const Schedule = {
   },
 
   async atualizarLimitesTemperatura() {
-    if (!agendaSalaSelect.value) return;
-    const status = await Api.statusSala(agendaSalaSelect.value);
+    const sala = agendaSalaSelect.value;
+    if (!sala) return;
+    const status = await Api.statusSala(sala);
+    if (sala !== agendaSalaSelect.value) return;
     const minima = Number(status.temperaturaMinima);
     const maxima = Number(status.temperaturaMaxima);
     if (!Number.isFinite(minima) || !Number.isFinite(maxima)) return;
@@ -74,6 +83,95 @@ const Schedule = {
     const atual = Number(input.value);
     if (!Number.isFinite(atual) || atual < minima || atual > maxima) input.value = String(minima);
     document.getElementById("agendaTemperaturaLimites").textContent = `Limite efetivo desta sala: ${minima} °C a ${maxima} °C.`;
+  },
+
+  async carregarSugestoes() {
+    const leitura = ++agendaLeituraSugestoes;
+    const usuario = state.usuario;
+    const data = Tempo.dataAtualBrasiliaISO();
+    const resp = await Api.recomendacoesAgendamento();
+    if (leitura !== agendaLeituraSugestoes || usuario !== state.usuario) return;
+    const sugestoes = resp?.ok && Array.isArray(resp.sugestoes) ? resp.sugestoes : [];
+    const dia = new Date(`${data}T12:00:00Z`).getUTCDay();
+    const motivos = {
+      repetir_ultimo: "Repetir o último agendamento",
+      padrao_dia_semana: `Você costuma reservar ${DIAS_SUGESTAO[dia]}`,
+      padrao_frequente: "Horário frequente no seu histórico",
+    };
+    agendaSugestoesList.replaceChildren();
+    for (const sugestao of sugestoes) {
+      const { sala, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim } = sugestao;
+      const dados = { sala, data, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim };
+      const detalheModo = modo === "ligar_intervalo"
+        ? `${MODO_NOME[modo]} (${ligarInicio}–${ligarFim})`
+        : MODO_NOME[modo];
+      const li = document.createElement("li");
+      li.innerHTML = `
+        <div>
+          <div class="room-name">${escapeHtml(RoomsData.rotulo(sala))} · ${escapeHtml(horaInicio)}–${escapeHtml(horaFim)}</div>
+          <div class="room-sub">${escapeHtml(String(temperatura))}°C · ${escapeHtml(detalheModo)}</div>
+          <div class="room-sub">${escapeHtml(motivos[sugestao.origem])}</div>
+          ${sugestao.avisos.map((aviso) => `<div class="room-sub">${escapeHtml(aviso)}</div>`).join("")}
+        </div>
+        <div class="agenda-actions">
+          <button type="button" class="link-btn agenda-usar">Usar</button>
+          ${sugestao.podeCriar ? '<button type="button" class="link-btn agenda-agendar">Agendar</button>' : ""}
+        </div>
+      `;
+      // A suggestion left on screen past its window or past midnight would book a stale slot.
+      const expirada = async () => {
+        if (Tempo.dataAtualBrasiliaISO() === data && horaFim > Tempo.horaAtualBrasilia()) return false;
+        Toast.aviso("Esta sugestão não vale mais; as sugestões foram atualizadas.");
+        await this.carregarSugestoes();
+        return true;
+      };
+      li.querySelector(".agenda-usar").addEventListener("click", async () => {
+        if (!(await expirada())) await this.usarSugestao(dados);
+      });
+      const agendar = li.querySelector(".agenda-agendar");
+      agendar?.addEventListener("click", async () => {
+        if (await expirada()) return;
+        agendar.disabled = true;
+        try {
+          if (await this.criarAgendamento(dados) && agendaSalaSelect.value !== sala) {
+            agendaSalaSelect.value = sala;
+            agendaSalaSelect.dispatchEvent(new Event("change"));
+          }
+        } finally {
+          agendar.disabled = false;
+        }
+      });
+      agendaSugestoesList.appendChild(li);
+    }
+    agendaSugestoes.classList.toggle("hidden", !sugestoes.length);
+  },
+
+  async usarSugestao({ sala, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim }) {
+    agendaSalaSelect.value = sala;
+    if (!agendaSalaSelect.value) {
+      agendaSalaSelect.removeAttribute("data-carregado");
+      await this.carregarSalas();
+      agendaSalaSelect.value = sala;
+    }
+    document.getElementById("agendaHoraInicio").value = horaInicio;
+    document.getElementById("agendaHoraFim").value = horaFim;
+    document.getElementById("agendaTemperatura").value = temperatura;
+    document.querySelectorAll('input[name="agendaModo"]').forEach((radio) => { radio.checked = radio.value === modo; });
+    agendaIntervaloRow.classList.toggle("hidden", modo !== "ligar_intervalo");
+    document.getElementById("agendaLigarInicio").value = ligarInicio || "";
+    document.getElementById("agendaLigarFim").value = ligarFim || "";
+    document.querySelectorAll('input[name="agendaDia"]').forEach((caixa) => { caixa.checked = false; });
+    agendaSalaSelect.dispatchEvent(new Event("change"));
+  },
+
+  async criarAgendamento(dados) {
+    const resp = await Api.criarAgendamento(dados);
+    if (!resp.ok) {
+      Toast.erro(resp.erro || "não foi possível criar o agendamento");
+      return false;
+    }
+    await Promise.all([this.carregarAgendamentos(), this.carregarSugestoes()]);
+    return true;
   },
 
   async carregarAgendamentos() {
@@ -127,7 +225,7 @@ const Schedule = {
       if (podeGerenciar) {
         li.querySelector(".agenda-toggle").addEventListener("click", async () => {
           await Api.alternarAgendamento(a.id, !a.ativo);
-          await this.carregarAgendamentos();
+          await Promise.all([this.carregarAgendamentos(), this.carregarSugestoes()]);
         });
         li.querySelector(".agenda-remover").addEventListener("click", async () => {
           const resp = await Api.removerAgendamento(a.id);
@@ -140,6 +238,7 @@ const Schedule = {
           agendaRemovidos.set(a.id, agendaLeituraAtual);
           li.remove();
           if (!list.children.length && !agendaLeiturasPendentes) empty.classList.remove("hidden");
+          await this.carregarSugestoes();
         });
       }
       list.appendChild(li);
@@ -177,11 +276,5 @@ document.getElementById("criarAgendaBtn").addEventListener("click", async () => 
   const dias = Array.from(document.querySelectorAll('input[name="agendaDia"]:checked')).map((caixa) => Number(caixa.value));
   if (agendaOpcoes.semanais && dias.length) dados.diasSemana = dias;
 
-  const resp = await Api.criarAgendamento(dados);
-  if (!resp.ok) {
-    Toast.erro(resp.erro || "não foi possível criar o agendamento");
-    return;
-  }
-
-  await Schedule.carregarAgendamentos();
+  await Schedule.criarAgendamento(dados);
 });

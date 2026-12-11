@@ -9,6 +9,15 @@ const Tempo = {
     return formatador.format(new Date());
   },
 
+  horaAtualBrasilia() {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date());
+  },
+
   formatarDataHora(datetimeUtcSqlite) {
     if (!datetimeUtcSqlite) return "—";
     const data = new Date(datetimeUtcSqlite.replace(" ", "T") + "Z");

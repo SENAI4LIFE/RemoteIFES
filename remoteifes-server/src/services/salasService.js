@@ -460,21 +460,25 @@ function diasDoAgendamento(ag) {
   return ag.diasSemanais.split(",").map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
 }
 
+function temAvulsoSobreposto(ag, dataISO) {
+  return !!db.prepare(`
+    SELECT 1 FROM agendamentos
+    WHERE sala = ? AND ativo = 1 AND data = ? AND (diasSemanais IS NULL OR diasSemanais = '')
+      AND horaInicio < ? AND horaFim > ?
+    LIMIT 1
+  `).get(ag.sala, dataISO, ag.horaFim, ag.horaInicio);
+}
+
 // A weekly schedule repeats on its weekdays from its start date, only while the administration keeps
 // weekly schedules enabled.
-function agendamentoOcorreHoje(ag, dataISO, cfg = null) {
+function agendamentoOcorreHoje(ag, dataISO, cfg = null, temAvulso = temAvulsoSobreposto) {
   const dias = diasDoAgendamento(ag);
   if (!dias.length) return ag.data === dataISO;
   if ((cfg || configuracoesService.obter()).agendamentosSemanais !== true) return false;
   if (ag.data > dataISO || !dias.includes(new Date(`${dataISO}T12:00:00Z`).getUTCDay())) return false;
   // A one-off schedule booked while weekly schedules were paused wins over the weekly occurrence
   // it overlaps once they are turned back on: the room is never driven by both.
-  return !db.prepare(`
-    SELECT 1 FROM agendamentos
-    WHERE sala = ? AND ativo = 1 AND data = ? AND (diasSemanais IS NULL OR diasSemanais = '')
-      AND horaInicio < ? AND horaFim > ?
-    LIMIT 1
-  `).get(ag.sala, dataISO, ag.horaFim, ag.horaInicio);
+  return !temAvulso(ag, dataISO);
 }
 
 function bloqueioAtivo(sala) {

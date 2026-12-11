@@ -270,6 +270,12 @@ Um administrador pode remover um proprietário a qualquer momento (o usuário pe
 
 Agendamentos são criados para o dia atual no fuso horário de Brasília (`America/Sao_Paulo`), independentemente do fuso configurado no servidor. Um agendamento vale só para esse dia ou, se dias da semana forem marcados, **se repete toda semana** nesses dias a partir de hoje até ser desativado ou removido. Os agendamentos semanais dependem da opção **Agendamentos semanais** em `Administração > Sistema > Configurações` (superadministrador, **desativada por padrão**): desativada, novos agendamentos semanais são recusados e os existentes deixam de ser executados sem serem apagados nem bloquearem horários. Conflitos são verificados em todos os dias em que dois agendamentos da sala coincidem; um agendamento do dia marcado enquanto os semanais estavam desativados prevalece, ao reativá-los, sobre a ocorrência semanal que ele sobrepõe naquele dia. Apenas administradores podem criar, listar e gerenciar agendamentos — usuários comuns não têm acesso a essa funcionalidade, nem na interface nem na API.
 
+No topo da Agenda, **Sugestões para você** usa somente o histórico do administrador conectado, dentro do prazo de retenção dos agendamentos avulsos e incluindo os semanais preservados. As sugestões são avulsas e valem só para hoje. O servidor verifica conflitos e respeita a prioridade do desligamento diário, sem mostrar dados de outros usuários. **Usar** preenche o formulário e **Agendar** confirma direto quando a sugestão está disponível. A API oferece essas sugestões em `GET /agendamentos/recomendacoes` para o administrador autenticado.
+
+<p align="center">
+  <img src="docs/readme-assets/screenshots/schedule-suggestions.png" width="395" alt="Bloco Sugestões para você no topo da Agenda: sala A-110 das 19:10 às 20:50, 23 °C, liga no período todo, com o motivo Repetir o último agendamento e os botões Usar e Agendar.">
+</p>
+
 Cada agendamento reserva a sala durante um período (`horaInicio`–`horaFim`) e pode ser criado em um de três modos:
 
 | Modo | Comportamento |
@@ -1461,7 +1467,7 @@ O pacote é o `widget id` de `config.xml`; a versão vem de `android-release.jso
 
 ```sh
 npm run android-version                     # consultar
-npm run android-version -- 1.1.0             # nova versão
+npm run android-version -- 1.2.0             # nova versão
 npm run android-version -- --rebuild         # mesmo nome, novo versionCode
 npm run android-version -- --verificar       # conferir consistência
 ```
@@ -1714,6 +1720,7 @@ O navegador é o mesmo de `compor.js`. As duas portas precisam estar livres: ocu
 |---|---|---|---|---|
 | `floorplan.png` | `#/salas/planta/a-terreo`, `e2e_admin` | 1100 × 1200 | legenda, abas, planta e zoom | 1600 px |
 | `schedule.png` | `#/agenda/A-107`, `e2e_admin` | 620 × 2200 | lista de agendamentos | 790 px |
+| `schedule-suggestions.png` | `#/agenda/A-107`, `e2e_admin` | 620 × 1200 | bloco Sugestões para você | 790 px |
 | `schedule-grid.png` | `#/grade/A-107/<hoje>`, `e2e_admin` | 620 × 1600 | legenda e grade | 790 px |
 | `firmware-ota.png` | `#/admin/esp32`, superadmin | 1280 × 1400 | cartão de A-107 | 1600 px |
 | `ir-protocols.png` | `#/admin/protocolos`, superadmin, destino A-107 | 1280 × 1400 | clonador, última captura e protocolos salvos | 1600 px |

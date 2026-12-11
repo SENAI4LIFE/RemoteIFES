@@ -60,7 +60,7 @@ ManualContent.registrar([
       { t: "p", texto: "<strong>Início</strong> reúne atalhos inteiros acionáveis por clique, toque, Enter ou Espaço. A composição depende do papel e das responsabilidades da conta." },
       { t: "tabela", cabecalho: ["Atalho", "Resultado"], linhas: [
         ["Salas / Planta baixa", "abre a seleção e os estados dos ambientes"],
-        ["Agenda / Grade", "cria agendamentos ou consulta a ocupação; somente admin"],
+        ["Agenda / Grade", "cria agendamentos, mostra sugestões do seu histórico ou consulta a ocupação (somente admin)"],
         ["Config. de sala", "gerencia usuários autorizados nas salas das quais a conta é proprietária"],
         ["Notificações", "abre os avisos compartilhados entre administradores"],
         ["Relatar problema", "abre o formulário e os próprios relatos"],

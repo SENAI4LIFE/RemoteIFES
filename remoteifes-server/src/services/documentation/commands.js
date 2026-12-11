@@ -66,7 +66,7 @@ const androidDesenvolvimento = congelar(["npm run prepare-android", "npm run bui
 const iosDesenvolvimento = congelar(["npm run prepare-ios", "npm run build-ios", "npm run run-ios"]);
 const androidVersao = congelar([
   "npm run android-version",
-  "npm run android-version -- 1.1.0",
+  "npm run android-version -- 1.2.0",
   "npm run android-version -- --rebuild",
   "npm run android-version -- --verificar",
 ]);

@@ -1197,6 +1197,9 @@ button.btn:disabled {
   align-items: flex-end;
 }
 
+#agendaSugestoes { margin-bottom: 16px; }
+#agendaSugestoes .agenda-actions { flex-direction: row; }
+
 .admin-layout {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
