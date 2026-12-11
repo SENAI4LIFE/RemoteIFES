@@ -1649,6 +1649,17 @@
     return el("li", {}, [icone(ok ? "i-circulo-check" : "i-circulo-x", ok ? "tom-operacao" : "tom-critico"), el("div", {}, [el("strong", { texto: titulo }), el("p", { classe: "fraco", texto: texto })])]);
   }
 
+  // The Android panel is rebuilt whenever the CI runs refresh; the integrity check keeps its state
+  // here, per published APK, so an answer that arrives after a rebuild still reaches the page.
+  var conferenciaApk = { sha256: null, estado: null, corpo: null };
+
+  function desenharConferenciaApk(destino) {
+    limpar(destino);
+    if (conferenciaApk.estado === "calculando") destino.appendChild(el("p", { classe: "fraco", texto: "calculando o SHA-256…" }));
+    else if (conferenciaApk.estado === "ok") destino.appendChild(aviso("ok", "Integridade conferida", "O SHA-256 do arquivo servido confere com release.json (" + bytes(conferenciaApk.corpo.bytes) + ")."));
+    else if (conferenciaApk.estado === "erro") destino.appendChild(aviso("erro", "Integridade não confere", (conferenciaApk.corpo && conferenciaApk.corpo.erro) || "falha na conferência"));
+  }
+
   function renderAndroid(caixa, m) {
     var rel = m.release;
     var conteudoApk;
@@ -1657,7 +1668,9 @@
         botao("Como publicar", { classe: "primario", aoClicar: function () { var g = $("guiaPublicacao"); if (g) { g.scrollIntoView({ block: "start" }); g.focus(); } } }),
       ])];
     } else {
-      var resultadoConferencia = el("div");
+      var resultadoConferencia = el("div", { attrs: { id: "conferenciaApk" } });
+      if (conferenciaApk.sha256 !== rel.sha256) conferenciaApk = { sha256: rel.sha256, estado: null, corpo: null };
+      desenharConferenciaApk(resultadoConferencia);
       conteudoApk = [
         fatos([
           ["Versão", rel.versao + " (build " + rel.build + ")"],
@@ -1672,11 +1685,14 @@
         el("div", { classe: "acoes" }, [
           rel.baixavel ? el("a", { classe: "btn primario", attrs: { href: "/api/mobile/apk", download: "" } }, [icone("i-download"), el("span", { texto: "Baixar APK" })]) : null,
           rel.valido && rel.apkPresente ? botao("Conferir integridade", { classe: "contorno", icone: "i-auditoria", aoClicar: function () {
-            limpar(resultadoConferencia).appendChild(el("p", { classe: "fraco", texto: "calculando o SHA-256…" }));
+            var alvo = rel.sha256;
+            conferenciaApk = { sha256: alvo, estado: "calculando", corpo: null };
+            desenharConferenciaApk(resultadoConferencia);
             api("/api/mobile/apk/conferir").then(function (r) {
-              limpar(resultadoConferencia).appendChild(r.ok && r.corpo.ok
-                ? aviso("ok", "Integridade conferida", "O SHA-256 do arquivo servido confere com release.json (" + bytes(r.corpo.bytes) + ").")
-                : aviso("erro", "Integridade não confere", (r.corpo && r.corpo.erro) || "falha na conferência"));
+              if (conferenciaApk.sha256 !== alvo) return;
+              conferenciaApk = { sha256: alvo, estado: r.ok && r.corpo.ok ? "ok" : "erro", corpo: r.corpo };
+              var atual = $("conferenciaApk");
+              if (atual) desenharConferenciaApk(atual);
             });
           } }) : null,
           m.web.paginaAplicativo ? linkExterno("Página Aplicativo", m.web.paginaAplicativo, "contorno") : null,
