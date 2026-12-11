@@ -79,7 +79,7 @@ const SALAS_CAMPUS = [
   { codigo: 'B-307', nome: 'LABORATÓRIO DE PROJETOS APLICADOS', bloco: 'B', andar: 3 },
   { codigo: 'B-305', nome: 'LABORATÓRIO DE EXPERIMENTOS', bloco: 'B', andar: 3 },
   { codigo: 'B-302', nome: 'AUDITÓRIO', bloco: 'B', andar: 3 },
-  { codigo: 'B-208', nome: 'SALA DE CONVIVÊNCIA DOS SERVIDORES', bloco: 'B', andar: 3 },
+  { codigo: 'B-308', nome: 'SALA DE CONVIVÊNCIA DOS SERVIDORES', bloco: 'B', andar: 3 },
   { codigo: 'B-306', nome: 'LAB. ESTUDOS AVANÇADOS (LABSEA)', bloco: 'B', andar: 3 },
   { codigo: 'B-304', nome: 'LAB. DE REDES (AXOLAB)', bloco: 'B', andar: 3 },
   { codigo: 'B-303', nome: 'LAB. MÁQUINAS ELÉTRICAS', bloco: 'B', andar: 3 },

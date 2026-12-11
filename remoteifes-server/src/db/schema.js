@@ -318,6 +318,7 @@ function criarSchema() {
   migrarColunasMonitoramentoHoras();
   migrarColunasEspCredenciais();
   migrarColunasSessoes();
+  corrigirCodigoSalasCampus();
   removerTabelasObsoletas();
   criarIndices();
 }
@@ -552,6 +553,49 @@ function recriarTabelaSalas() {
   const inconsistencias = db.prepare(`PRAGMA foreign_key_check`).all();
   if (inconsistencias.length > 0) {
     throw new Error("migração de salas deixou referências inválidas");
+  }
+}
+
+// Rooms seeded under a code that names another floor. Each code is moved in every table that
+// stores it, only while the old row is still on the original floor and the new code is free.
+const CODIGOS_SALAS_CORRIGIDOS = [
+  { antigo: "B-208", novo: "B-308", bloco: "B", andar: 3 },
+];
+
+function corrigirCodigoSalasCampus() {
+  const pendentes = CODIGOS_SALAS_CORRIGIDOS.filter((c) => {
+    const antiga = db.prepare("SELECT bloco, andar FROM salas WHERE sala = ?").get(c.antigo);
+    if (!antiga || antiga.bloco !== c.bloco || Number(antiga.andar) !== c.andar) return false;
+    return !db.prepare("SELECT 1 FROM salas WHERE sala = ?").get(c.novo);
+  });
+  if (pendentes.length === 0) return;
+
+  const colunas = [];
+  for (const { name: tabela } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()) {
+    for (const { name: coluna } of db.prepare(`PRAGMA table_info("${tabela}")`).all()) {
+      if (coluna === "sala" || coluna === "origemSala") colunas.push([tabela, coluna]);
+    }
+  }
+
+  db.exec(`PRAGMA foreign_keys = OFF`);
+  try {
+    db.exec(`BEGIN IMMEDIATE`);
+    for (const { antigo, novo } of pendentes) {
+      for (const [tabela, coluna] of colunas) {
+        db.prepare(`UPDATE "${tabela}" SET "${coluna}" = ? WHERE "${coluna}" = ?`).run(novo, antigo);
+      }
+    }
+    if (db.prepare(`PRAGMA foreign_key_check`).all().length > 0) {
+      throw new Error("correção de código de sala deixou referências inválidas");
+    }
+    db.exec(`COMMIT`);
+  } catch (erro) {
+    try {
+      db.exec(`ROLLBACK`);
+    } catch (rollbackErro) {}
+    throw erro;
+  } finally {
+    db.exec(`PRAGMA foreign_keys = ON`);
   }
 }
 
