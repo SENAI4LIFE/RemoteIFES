@@ -50,6 +50,15 @@ int main() {
   conferir(aht10MedicaoPronta(40, UINT32_MAX - 39, 80), "o prazo atravessa o estouro do millis");
   conferir(!aht10MedicaoPronta(30, UINT32_MAX - 39, 80), "antes do prazo mesmo depois do estouro do millis");
 
+  const uint8_t pronto[6] = {0x18, 0x80, 0x00, 0x08, 0x00, 0x00};
+  conferir(aht10Classificar(true, pronto, 0) == AHT10_LIDO, "quadro completo sem bit de ocupado e lido");
+  conferir(aht10Classificar(false, pronto, 0) == AHT10_FALHOU, "quadro incompleto no I2C e falha");
+  conferir(aht10Classificar(true, ocupado, 0) == AHT10_OCUPADO, "quadro ocupado e relido");
+  conferir(aht10Classificar(true, ocupado, AHT10_MAX_RELEITURAS - 1) == AHT10_OCUPADO, "a ultima releitura ainda e tentada");
+  conferir(aht10Classificar(true, ocupado, AHT10_MAX_RELEITURAS) == AHT10_FALHOU, "esgotadas as releituras o quadro ocupado e falha");
+  conferir(AHT10_MAX_RELEITURAS == 3 && AHT10_MAX_FALHAS == 5, "limites de releitura e de falhas");
+  conferir(AHT10_COMANDO_INICIAR_AHT20[0] == 0xBE && AHT10_COMANDO_INICIAR_AHT20[1] == 0x08 && AHT10_COMANDO_INICIAR_AHT20[2] == 0x00, "comando de inicializacao da familia AHT20");
+
   conferir(AHT10_ENDERECO == 0x38, "endereco I2C do AHT10");
   conferir(AHT10_COMANDO_INICIAR[0] == 0xE1 && AHT10_COMANDO_INICIAR[1] == 0x08 && AHT10_COMANDO_INICIAR[2] == 0x00, "comando de inicializacao do datasheet");
   conferir(AHT10_COMANDO_MEDIR[0] == 0xAC && AHT10_COMANDO_MEDIR[1] == 0x33 && AHT10_COMANDO_MEDIR[2] == 0x00, "comando de medicao do datasheet");

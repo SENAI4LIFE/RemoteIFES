@@ -8,6 +8,7 @@ const logger = require("../utils/logger");
 const eventos = new EventEmitter();
 
 const COMANDOS_VALIDOS = ["ligar", "desligar", "temperatura", "turbo"];
+const SENSORES_AMBIENTE = new Set(["aht10", "dht11", "nenhum"]);
 const TIMEOUT_OFFLINE_MS = 90 * 1000;
 const DETECTADOS_MAX = 100;
 const DETECTADOS_RETIDOS_MAX = 500;
@@ -126,24 +127,35 @@ function marcarOnline(sala, estadoReportado = {}, mac = null, ip = null, opcoes 
   }
 
   const temTemperatura = Object.prototype.hasOwnProperty.call(estadoReportado, "temperatura");
+  const temUmidade = Object.prototype.hasOwnProperty.call(estadoReportado, "umidade");
+  const sensor = SENSORES_AMBIENTE.has(estadoReportado.sensor) ? estadoReportado.sensor : null;
 
+  // Firmware from 4.7.0 names its sensor: a board that reports a sensor but no humidity has no
+  // humidity reading, so the stored one is cleared instead of being shown stale. Older firmware
+  // reports no sensor and leaves both columns untouched.
   db.prepare(`
     UPDATE salas SET
       online = 1,
       ultimoHeartbeat = datetime('now'),
       atualizadoEm = datetime('now'),
       temperatura = COALESCE(?, temperatura),
+      umidade = CASE WHEN ? THEN ? WHEN ? IS NOT NULL THEN NULL ELSE umidade END,
+      sensor = COALESCE(?, sensor),
       ipEsp32 = COALESCE(?, ipEsp32)
     WHERE sala = ?
   `).run(
     temTemperatura ? Number(estadoReportado.temperatura) : null,
+    temUmidade ? 1 : 0,
+    temUmidade ? Number(estadoReportado.umidade) : null,
+    sensor,
+    sensor,
     ip || null,
     sala
   );
 
   const atualizada = buscar(sala);
   if (!salaRow.online !== !atualizada.online) eventos.emit("mudanca");
-  else if (salaRow.temperatura !== atualizada.temperatura) eventos.emit("mudanca-sala", { sala });
+  else if (salaRow.temperatura !== atualizada.temperatura || salaRow.umidade !== atualizada.umidade) eventos.emit("mudanca-sala", { sala });
   return atualizada;
 }
 
@@ -494,6 +506,7 @@ function statusCompleto(sala, requisitante, contexto = null) {
     online: !!salaRow.online,
     ligado: !!salaRow.ligado,
     temperatura: salaRow.temperatura,
+    umidade: Number.isFinite(salaRow.umidade) ? salaRow.umidade : null,
     temperaturaAlvo: salaRow.temperaturaAlvo,
     temperaturaMinima: limites.minima,
     temperaturaMaxima: limites.maxima,

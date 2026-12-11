@@ -5,8 +5,19 @@
 
 const uint8_t AHT10_ENDERECO = 0x38;
 const uint8_t AHT10_COMANDO_INICIAR[3] = {0xE1, 0x08, 0x00};
+const uint8_t AHT10_COMANDO_INICIAR_AHT20[3] = {0xBE, 0x08, 0x00};
 const uint8_t AHT10_COMANDO_MEDIR[3] = {0xAC, 0x33, 0x00};
 const uint8_t AHT10_BIT_OCUPADO = 0x80;
+const uint8_t AHT10_MAX_RELEITURAS = 3;
+const uint8_t AHT10_MAX_FALHAS = 5;
+
+enum Aht10Resultado : uint8_t { AHT10_LIDO, AHT10_OCUPADO, AHT10_FALHOU };
+
+inline Aht10Resultado aht10Classificar(bool recebeu, const uint8_t dados[6], uint8_t releituras) {
+  if (!recebeu) return AHT10_FALHOU;
+  if (dados[0] & AHT10_BIT_OCUPADO) return releituras < AHT10_MAX_RELEITURAS ? AHT10_OCUPADO : AHT10_FALHOU;
+  return AHT10_LIDO;
+}
 
 inline bool aht10MedicaoPronta(uint32_t agora, uint32_t disparadaEm, uint32_t esperaMs) {
   return (uint32_t)(agora - disparadaEm) >= esperaMs;

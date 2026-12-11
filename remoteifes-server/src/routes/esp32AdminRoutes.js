@@ -30,6 +30,7 @@ function montarLinhaDispositivo(salaRow) {
     irProtocolo: Number.isInteger(salaRow.irProtocolo) ? salaRow.irProtocolo : null,
     irProtocoloRegistroId: Number.isInteger(salaRow.irProtocoloRegistroId) ? salaRow.irProtocoloRegistroId : null,
     fwVersao: salaRow.fwVersao || null,
+    sensor: salaRow.sensor || null,
     credencial: credenciaisService.estado(salaRow.sala),
     dispositivo: deviceHub.estadoPublico(salaRow.sala),
   };

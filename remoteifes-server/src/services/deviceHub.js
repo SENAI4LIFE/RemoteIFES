@@ -11,6 +11,7 @@ const ESPERA_INFO_INICIAL_MS = 3000;
 const MAX_MENSAGENS_JANELA = 120;
 const JANELA_MENSAGENS_MS = 10 * 1000;
 const MODOS_VALIDOS = new Set(["operation", "config_idle", "config_clone"]);
+const SENSORES_AMBIENTE = new Set(["aht10", "dht11", "nenhum"]);
 
 const conexoes = new Map();
 const capturasPorSala = new Map();
@@ -369,9 +370,11 @@ function registrarTelemetria(sala, entrada, msg) {
   entrada.modo = MODOS_VALIDOS.has(msg.modo) ? msg.modo : entrada.modo;
   registrarVersaoFirmware(sala, entrada, msg.fw);
   atualizarFailsafeReportado(entrada, msg);
+  const sensor = SENSORES_AMBIENTE.has(msg.sensor) ? msg.sensor : null;
   entrada.ultimaTelemetria = {
     temp: tempValida ? msg.temp : null,
     hum: humValida ? msg.hum : null,
+    sensor,
     rssi: numeroNaFaixa(msg.rssi, -120, 0) ? msg.rssi : null,
     modo: entrada.modo,
     ligado: !!msg.ligado,
@@ -384,6 +387,8 @@ function registrarTelemetria(sala, entrada, msg) {
   try {
     const estadoReportado = {};
     if (tempValida) estadoReportado.temperatura = msg.temp;
+    if (humValida) estadoReportado.umidade = msg.hum;
+    if (sensor) estadoReportado.sensor = sensor;
     salasService.marcarOnline(sala, estadoReportado, entrada.mac, entrada.ip, { viaCredencial: entrada.viaCredencial });
   } catch (err) {
     logger.warn("device-ws-telemetria-marcar-online-falhou", { sala, mensagem: err.message });

@@ -105,7 +105,7 @@ router.get("/dispositivo/firmware", (req, res, next) => {
 });
 
 router.post("/dispositivo/heartbeat", autenticarDispositivo, (req, res) => {
-  const { sala, ligado, temperatura, mac, ip } = req.body;
+  const { sala, ligado, temperatura, umidade, sensor, mac, ip } = req.body;
   if (!sala || typeof sala !== "string") {
     return res.status(400).json({ ok: false, erro: "sala é obrigatória" });
   }
@@ -118,12 +118,20 @@ router.post("/dispositivo/heartbeat", autenticarDispositivo, (req, res) => {
   ) {
     return res.status(400).json({ ok: false, erro: "temperatura fora da faixa esperada (-40 a 85 °C)" });
   }
+  if (umidade !== undefined && (typeof umidade !== "number" || !Number.isFinite(umidade) || umidade < 0 || umidade > 100)) {
+    return res.status(400).json({ ok: false, erro: "umidade fora da faixa esperada (0 a 100 %)" });
+  }
+  if (sensor !== undefined && !["aht10", "dht11", "nenhum"].includes(sensor)) {
+    return res.status(400).json({ ok: false, erro: "sensor desconhecido" });
+  }
 
   try {
     // "ligado" is accepted for compatibility, but it only echoes the last command: it does not
     // change intent.
     const estadoReportado = {};
     if (temperatura !== undefined) estadoReportado.temperatura = temperatura;
+    if (umidade !== undefined) estadoReportado.umidade = umidade;
+    if (sensor !== undefined) estadoReportado.sensor = sensor;
 
     const ipReportado = ipDeclarado(ip, req.ip);
     const resultado = salasService.heartbeatDispositivo(sala, estadoReportado, mac, ipReportado, {

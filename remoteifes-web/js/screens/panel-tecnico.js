@@ -6,6 +6,7 @@ const PanelTecnico = (() => {
   const lista = document.getElementById("panelTecnicoLista");
   const sinal = document.getElementById("panelTecnicoSinal");
   const sinalTexto = document.getElementById("panelTecnicoSinalTexto");
+  const ROTULO_SENSOR = { aht10: "AHT10 (I2C)", dht11: "DHT11", nenhum: "nenhum respondendo" };
   let sala = null;
   let linha = null;
   let geracao = 0;
@@ -95,6 +96,8 @@ const PanelTecnico = (() => {
       ].filter(Boolean).join(" · ") || "sem sensor";
       item("Última telemetria", `${dataHora(t.recebidoEm)} · ${leitura}`);
     }
+    const sensor = (t && t.sensor) || linha.sensor;
+    if (sensor) item("Sensor ambiente", ROTULO_SENSOR[sensor] || sensor);
     item("Protocolo IR", Number.isInteger(linha.irProtocolo)
       ? `${linha.irProtocolo}${linha.irProtocoloRegistroId ? ` · biblioteca #${linha.irProtocoloRegistroId}` : ""}`
       : "não definido");

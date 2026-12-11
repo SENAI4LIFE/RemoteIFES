@@ -18,6 +18,8 @@ test("the superadministrator opens the technical details with the board's Wi-Fi 
   await expect(lista).toContainText("poweron");
   await expect(lista).toContainText("Ligada há");
   await expect(lista).toContainText("Protocolo IR");
+  await expect(lista).toContainText("Sensor ambiente");
+  await expect(lista).toContainText("AHT10 (I2C)");
 });
 
 test("logging out clears the board's technical details from the page", async ({ page, sessaoComo }) => {

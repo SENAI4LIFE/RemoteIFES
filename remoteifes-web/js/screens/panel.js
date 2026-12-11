@@ -101,9 +101,10 @@ function aplicarStatusNoPainel(status) {
   if (!_panelPararStatus || status.sala !== state.salaAtual) return;
   _panelRevisao += 1;
   const temperaturaAmbiente = Number(status.temperatura);
-  document.getElementById("tempValue").textContent = Number.isFinite(temperaturaAmbiente)
+  const umidadeAmbiente = status.umidade === null || status.umidade === undefined ? NaN : Number(status.umidade);
+  document.getElementById("tempValue").textContent = (Number.isFinite(temperaturaAmbiente)
     ? `${temperaturaAmbiente.toFixed(1)} °C`
-    : "— °C";
+    : "— °C") + (Number.isFinite(umidadeAmbiente) ? ` · ${Math.round(umidadeAmbiente)} %` : "");
 
   // One discreet dot for the controller: online, offline, or online without an IR protocol (the
   // appliance's model was not configured yet, so commands cannot reach it).

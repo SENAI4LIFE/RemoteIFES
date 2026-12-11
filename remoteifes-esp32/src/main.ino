@@ -58,6 +58,8 @@ const unsigned long SERVER_HEARTBEAT_INTERVAL = 30000;
 const unsigned long TELEMETRY_WS_INTERVAL = 10000;
 const unsigned long SENSOR_READ_INTERVAL = 2500;
 const unsigned long AHT10_ESPERA_MEDICAO_MS = 80;
+const unsigned long AHT10_RELEITURA_MS = 20;
+const unsigned long AHT10_SONDAGEM_INTERVALO_MS = 60000;
 const uint16_t AHT10_I2C_TIMEOUT_MS = 10;
 const unsigned long WS_RECONNECT_INTERVAL_MS = 5000;
 const unsigned long IDENTIFICACAO_INTERVAL_MS = 60000;
@@ -209,6 +211,11 @@ float ultimaLeituraHum = NAN;
 bool aht10Presente = false;
 bool aht10MedicaoPendente = false;
 unsigned long aht10MedicaoDisparadaEm = 0;
+unsigned long aht10EsperaAtualMs = AHT10_ESPERA_MEDICAO_MS;
+uint8_t aht10Releituras = 0;
+uint8_t aht10Falhas = 0;
+unsigned long aht10UltimaSondagem = 0;
+bool dhtIniciado = false;
 
 bool wifiConectadoAnteriormente = false;
 volatile uint8_t ultimoMotivoWifi = 0;
@@ -276,6 +283,10 @@ void atualizarLeituraSensores();
 bool iniciarAht10();
 bool escreverComandoAht10(const uint8_t comando[3]);
 void concluirMedicaoAht10();
+void iniciarDht();
+void sondarAht10();
+void registrarFalhaAht10();
+const char* sensorAtualTexto();
 String urlServidor(const char* path);
 int executarHttpPost(const String& url, const String& payload, String& resposta);
 bool sendHttpPost(const String& url, const String& payload);
@@ -377,7 +388,7 @@ void setup() {
   if (aht10Presente) {
     Serial.println("Sensor AHT10 encontrado no I2C (0x38).");
   } else {
-    dht.begin();
+    iniciarDht();
   }
   irsend.begin();
   pinMode(BUZZER_PIN, OUTPUT);
@@ -503,7 +514,7 @@ void loop() {
   }
 
   unsigned long agora = millis();
-  if (aht10MedicaoPendente && aht10MedicaoPronta(agora, aht10MedicaoDisparadaEm, AHT10_ESPERA_MEDICAO_MS)) {
+  if (aht10MedicaoPendente && aht10MedicaoPronta(agora, aht10MedicaoDisparadaEm, aht10EsperaAtualMs)) {
     concluirMedicaoAht10();
   } else if (agora - lastSensorRead >= SENSOR_READ_INTERVAL) {
     lastSensorRead = agora;
@@ -1312,6 +1323,7 @@ void enviarTelemetriaWs() {
 
   if (!isnan(ultimaLeituraTemp)) doc["temp"] = ultimaLeituraTemp;
   if (!isnan(ultimaLeituraHum)) doc["hum"] = ultimaLeituraHum;
+  doc["sensor"] = sensorAtualTexto();
 
   if (ultimoComando.valido) {
     JsonObject uc = doc["ultimoComando"].to<JsonObject>();
@@ -1820,23 +1832,53 @@ void sendKnownACState(decode_type_t protocol, float temp, bool power, bool turbo
 
 void atualizarLeituraSensores() {
   if (aht10Presente) {
+    aht10Releituras = 0;
+    aht10EsperaAtualMs = AHT10_ESPERA_MEDICAO_MS;
     aht10MedicaoPendente = escreverComandoAht10(AHT10_COMANDO_MEDIR);
     aht10MedicaoDisparadaEm = millis();
     if (!aht10MedicaoPendente) {
       ultimaLeituraTemp = NAN;
       ultimaLeituraHum = NAN;
+      registrarFalhaAht10();
     }
     return;
   }
   ultimaLeituraTemp = dht.readTemperature();
   ultimaLeituraHum = dht.readHumidity();
+  if (isnan(ultimaLeituraTemp) && millis() - aht10UltimaSondagem >= AHT10_SONDAGEM_INTERVALO_MS) sondarAht10();
+}
+
+void iniciarDht() {
+  if (dhtIniciado) return;
+  dht.begin();
+  dhtIniciado = true;
+}
+
+void sondarAht10() {
+  aht10UltimaSondagem = millis();
+  if (!iniciarAht10()) return;
+  aht10Presente = true;
+  aht10Falhas = 0;
+  Serial.println("Sensor AHT10 encontrado no I2C (0x38).");
+}
+
+void registrarFalhaAht10() {
+  if (++aht10Falhas < AHT10_MAX_FALHAS) return;
+  aht10Presente = false;
+  aht10MedicaoPendente = false;
+  aht10Falhas = 0;
+  aht10UltimaSondagem = millis();
+  Wire.end();
+  iniciarDht();
+  Serial.println("Sensor AHT10 sem resposta; usando o DHT11 ate a proxima sondagem.");
 }
 
 bool iniciarAht10() {
   Wire.setTimeOut(AHT10_I2C_TIMEOUT_MS);
   if (!Wire.begin(AHT10_SDA_PIN, AHT10_SCL_PIN)) return false;
   Wire.beginTransmission(AHT10_ENDERECO);
-  if (Wire.endTransmission() == 0 && escreverComandoAht10(AHT10_COMANDO_INICIAR)) return true;
+  if (Wire.endTransmission() == 0
+      && (escreverComandoAht10(AHT10_COMANDO_INICIAR) || escreverComandoAht10(AHT10_COMANDO_INICIAR_AHT20))) return true;
   Wire.end();
   return false;
 }
@@ -1849,17 +1891,37 @@ bool escreverComandoAht10(const uint8_t comando[3]) {
 
 void concluirMedicaoAht10() {
   aht10MedicaoPendente = false;
-  uint8_t dados[6];
+  uint8_t dados[6] = {0, 0, 0, 0, 0, 0};
   float temperatura = NAN;
   float umidade = NAN;
-  if (Wire.requestFrom(AHT10_ENDERECO, (uint8_t)6) == 6) {
+  const bool recebeu = Wire.requestFrom(AHT10_ENDERECO, (uint8_t)6) == 6;
+  if (recebeu) {
     for (uint8_t i = 0; i < 6; i++) dados[i] = Wire.read();
-    aht10Converter(dados, &temperatura, &umidade);
   } else {
     while (Wire.available()) Wire.read();
   }
+  switch (aht10Classificar(recebeu, dados, aht10Releituras)) {
+    case AHT10_OCUPADO:
+      aht10Releituras++;
+      aht10EsperaAtualMs = AHT10_RELEITURA_MS;
+      aht10MedicaoDisparadaEm = millis();
+      aht10MedicaoPendente = true;
+      return;
+    case AHT10_LIDO:
+      aht10Converter(dados, &temperatura, &umidade);
+      aht10Falhas = 0;
+      break;
+    case AHT10_FALHOU:
+      registrarFalhaAht10();
+      break;
+  }
   ultimaLeituraTemp = temperatura;
   ultimaLeituraHum = umidade;
+}
+
+const char* sensorAtualTexto() {
+  if (isnan(ultimaLeituraTemp)) return "nenhum";
+  return aht10Presente ? "aht10" : "dht11";
 }
 
 String urlServidor(const char* path) {
@@ -1963,6 +2025,8 @@ void sendHeartbeat() {
   doc["sala"] = salaId;
   if (powerConhecido) doc["ligado"] = lastKnownPower;
   if (!isnan(ultimaLeituraTemp)) doc["temperatura"] = ultimaLeituraTemp;
+  if (!isnan(ultimaLeituraHum)) doc["umidade"] = ultimaLeituraHum;
+  doc["sensor"] = sensorAtualTexto();
   doc["mac"] = WiFi.macAddress();
   doc["ip"] = WiFi.localIP().toString();
   doc["fw"] = FW_VERSAO;

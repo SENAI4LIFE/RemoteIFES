@@ -40,6 +40,7 @@ function iniciarFakeEsp32({ url, sala, mac, temperatura = 23.5, firmware = "4.0.
       tipo: "telemetria",
       temp: temperatura,
       hum: 55,
+      sensor: "aht10",
       rssi: -58,
       modo,
       fw: versao,

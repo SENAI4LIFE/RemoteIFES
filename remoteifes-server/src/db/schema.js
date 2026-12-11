@@ -494,6 +494,12 @@ function migrarColunasSalas() {
   if (!colunas.includes("fwVersao")) {
     db.exec(`ALTER TABLE salas ADD COLUMN fwVersao TEXT`);
   }
+  if (!colunas.includes("umidade")) {
+    db.exec(`ALTER TABLE salas ADD COLUMN umidade REAL`);
+  }
+  if (!colunas.includes("sensor")) {
+    db.exec(`ALTER TABLE salas ADD COLUMN sensor TEXT`);
+  }
   if (!colunas.includes("estadoVersao")) {
     db.exec(`ALTER TABLE salas ADD COLUMN estadoVersao INTEGER NOT NULL DEFAULT 0`);
   }
@@ -524,6 +530,8 @@ function recriarTabelaSalas() {
         irProtocolo INTEGER,
         irProtocoloRegistroId INTEGER,
         fwVersao TEXT,
+        umidade REAL,
+        sensor TEXT,
         ipEsp32 TEXT,
         mac TEXT,
         latitude REAL,
@@ -535,12 +543,12 @@ function recriarTabelaSalas() {
       INSERT INTO salas_nova (
         sala, nome, bloco, andar, online, ligado, temperatura, temperaturaAlvo,
         temperaturaMinima, temperaturaMaxima, turboAtivo, estadoVersao, irProtocolo, irProtocoloRegistroId, ipEsp32,
-        fwVersao, mac, latitude, longitude, acessoRestrito, ultimoHeartbeat, atualizadoEm
+        fwVersao, umidade, sensor, mac, latitude, longitude, acessoRestrito, ultimoHeartbeat, atualizadoEm
       )
       SELECT
         sala, nome, bloco, andar, online, ligado, temperatura, temperaturaAlvo,
         temperaturaMinima, temperaturaMaxima, turboAtivo, estadoVersao, irProtocolo, irProtocoloRegistroId, ipEsp32,
-        fwVersao, mac, latitude, longitude, acessoRestrito, ultimoHeartbeat, atualizadoEm
+        fwVersao, umidade, sensor, mac, latitude, longitude, acessoRestrito, ultimoHeartbeat, atualizadoEm
       FROM salas;
       DROP TABLE salas;
       ALTER TABLE salas_nova RENAME TO salas;
