@@ -87,6 +87,11 @@ test("the board's reset reason, uptime, heap and drop counters are logged once p
     quedasWs: 3,
   });
 
+  const { recebidoEm, ...publicado } = deviceHub.estadoPublico(SALA).diagnostico;
+  assert.ok(recebidoEm, "the technical view knows when the counters were reported");
+  const { sala: _sala, ...esperado } = linha.detalhes;
+  assert.deepEqual(publicado, esperado, "the superadministrator's view gets the same filtered fields");
+
   capturado.length = 0;
   ws.send(JSON.stringify({ tipo: "info", fw: "4.5.0" }));
   ws.send(JSON.stringify({ tipo: "info", fw: "4.5.1", diagnostico: { reinicio: "texto livre <script>", uptimeS: 1.5, heapLivre: "100" } }));

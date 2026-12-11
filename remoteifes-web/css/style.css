@@ -4790,3 +4790,29 @@ body.a11y-high-contrast .protocolos-ir-failsafe.ok { color: inherit; text-decora
 .room-search-titulo { color: var(--text); font-size: calc(15px * var(--a11y-font-scale)); font-weight: 600; }
 .room-search-detalhe { color: var(--text-muted); font-size: calc(13px * var(--a11y-font-scale)); }
 .room-search-vazio { margin: 6px 0 0; }
+
+/* Superadministrator's technical details under the virtual remote. */
+.panel-tecnico { margin-top: 16px; max-width: 40rem; }
+.panel-tecnico > summary { cursor: pointer; font-weight: 600; min-height: var(--tap-min); display: flex; align-items: center; }
+.panel-tecnico[open] > summary { margin-bottom: 8px; }
+.panel-tecnico-sinal[hidden] { display: none; }
+.panel-tecnico-sinal { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-weight: 600; overflow-wrap: anywhere; }
+.panel-tecnico-barras { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; flex-shrink: 0; }
+.panel-tecnico-barras i { display: block; width: 4px; border-radius: 1px; background: var(--border); }
+.panel-tecnico-barras i:nth-child(1) { height: 25%; }
+.panel-tecnico-barras i:nth-child(2) { height: 50%; }
+.panel-tecnico-barras i:nth-child(3) { height: 75%; }
+.panel-tecnico-barras i:nth-child(4) { height: 100%; }
+.panel-tecnico-sinal[data-barras="1"] i:nth-child(-n+1),
+.panel-tecnico-sinal[data-barras="2"] i:nth-child(-n+2),
+.panel-tecnico-sinal[data-barras="3"] i:nth-child(-n+3),
+.panel-tecnico-sinal[data-barras="4"] i:nth-child(-n+4) { background: var(--ifes-green); }
+.panel-tecnico-sinal[data-barras="0"] .panel-tecnico-barras i:nth-child(1),
+.panel-tecnico-sinal[data-barras="1"] .panel-tecnico-barras i:nth-child(1) { background: #c0392b; }
+.panel-tecnico-lista { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: 6px 16px; margin: 0; font-size: calc(14px * var(--a11y-font-scale)); }
+.panel-tecnico-lista dt { color: var(--text-muted); }
+.panel-tecnico-lista dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .panel-tecnico-lista { grid-template-columns: 1fr; gap: 0; }
+  .panel-tecnico-lista dd { margin-bottom: 8px; }
+}

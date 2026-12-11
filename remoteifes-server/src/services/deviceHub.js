@@ -104,6 +104,7 @@ function estadoPublico(sala) {
     conectadoEm: entrada.conectadoEm,
     ultimaAtividadeEm: entrada.ultimaAtividadeEm,
     wifiRssi: entrada.wifiRssi,
+    diagnostico: entrada.diagnostico || null,
     modo: entrada.modo,
     fwVersao: entrada.fwVersao,
     role,
@@ -264,7 +265,7 @@ const CAMPOS_DIAGNOSTICO = ["uptimeS", "heapLivre", "heapMinimo", "heapMaiorBloc
 
 // Logged once per device session so a reconnecting board leaves its reset reason, uptime, heap and
 // radio counters next to the server's own device-ws-desconectado entry.
-function registrarDiagnostico(sala, diagnostico) {
+function registrarDiagnostico(sala, diagnostico, entrada = null) {
   if (!diagnostico || typeof diagnostico !== "object") return;
   const campos = {};
   if (typeof diagnostico.reinicio === "string" && /^[a-z_]{1,32}$/.test(diagnostico.reinicio)) campos.reinicio = diagnostico.reinicio;
@@ -272,7 +273,10 @@ function registrarDiagnostico(sala, diagnostico) {
     const valor = diagnostico[campo];
     if (Number.isInteger(valor) && valor >= 0 && valor <= 0xffffffff) campos[campo] = valor;
   }
-  if (Object.keys(campos).length) logger.info("device-ws-diagnostico", { sala, ...campos });
+  if (!Object.keys(campos).length) return;
+  logger.info("device-ws-diagnostico", { sala, ...campos });
+  // Kept for the superadministrator's technical view of the virtual remote.
+  if (entrada) entrada.diagnostico = { ...campos, recebidoEm: new Date().toISOString() };
 }
 
 function registrarCapacidades(entrada, msg) {
@@ -508,7 +512,7 @@ function processarMensagem(sala, entrada, msg, salaAtual) {
   if (msg.tipo === "telemetria") {
     registrarTelemetria(sala, entrada, msg);
   } else if (msg.tipo === "info") {
-    registrarDiagnostico(sala, msg.diagnostico);
+    registrarDiagnostico(sala, msg.diagnostico, entrada);
     registrarCapacidades(entrada, msg);
     registrarVersaoFirmware(sala, entrada, msg.fw);
     atualizarFailsafeReportado(entrada, msg);

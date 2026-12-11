@@ -61,7 +61,7 @@ function iniciarFakeEsp32({ url, sala, mac, temperatura = 23.5, firmware = "4.0.
     });
 
     ws.on("open", () => {
-      enviar({ tipo: "info", fw: versao, ...camposFailsafe() });
+      enviar({ tipo: "info", fw: versao, diagnostico: { reinicio: "poweron", uptimeS: 3600, heapLivre: 150000, heapMinimo: 120000, quedasWifi: 0, quedasWs: 1 }, ...camposFailsafe() });
       enviarTelemetria();
       telemetriaTimer = setInterval(enviarTelemetria, 8000);
       if (telemetriaTimer.unref) telemetriaTimer.unref();

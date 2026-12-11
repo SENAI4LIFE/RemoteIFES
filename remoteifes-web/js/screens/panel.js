@@ -46,6 +46,7 @@ async function openRoom(sala, nome) {
   document.getElementById("panelRoomName").textContent = `${RoomsData.rotulo(sala)}: ${nome}`;
   showScreen("panel");
   if (typeof Router !== "undefined") Router.sync();
+  if (typeof PanelTecnico !== "undefined") PanelTecnico.abrir(sala);
   iniciarAutoRefreshPanel();
   for (const id of ["btnPower", "tempDown", "tempUp", "btnTurbo"]) {
     document.getElementById(id).disabled = true;

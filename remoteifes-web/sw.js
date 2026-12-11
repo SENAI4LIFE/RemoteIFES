@@ -1,4 +1,4 @@
-const FRONTEND_VERSION = "2026.12.11.4";
+const FRONTEND_VERSION = "2026.12.11.5";
 const CACHE_PREFIX = "remoteifes-shell-";
 const CACHE_NAME = `${CACHE_PREFIX}${FRONTEND_VERSION}`;
 const VERSION_QUERY = `v=${encodeURIComponent(FRONTEND_VERSION)}`;
@@ -13,7 +13,7 @@ const VERSIONED_SHELL = [
   "js/manual/common-account.js",
   "js/screens/notifications.js", "js/screens/relatos.js", "js/screens/login.js",
   "js/screens/portal-funcoes.js", "js/screens/location.js", "js/screens/simple.js",
-  "js/floorplan.js", "js/screens/floorplan.js", "js/screens/rooms.js", "js/screens/panel.js",
+  "js/floorplan.js", "js/screens/floorplan.js", "js/screens/rooms.js", "js/screens/panel.js", "js/screens/panel-tecnico.js",
   "js/screens/schedule.js", "js/screens/grade.js", "js/screens/propriedade.js",
   "js/charts.js", "js/screens/monitoramento.js", "js/screens/heatmap.js", "js/screens/topologia.js", "js/screens/inicio.js",
   "js/screens/admin.js", "js/screens/esp32-admin.js", "js/screens/protocolos-ir-admin.js", "js/screens/manual.js",

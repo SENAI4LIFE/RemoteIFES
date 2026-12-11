@@ -731,6 +731,10 @@ const Api = {
     return chamar("/admin/esp32/firmware", { headers: headersComToken() });
   },
 
+  async estadoEsp32(sala) {
+    return chamar(`/admin/esp32/${encodeURIComponent(sala)}/estado`, { headers: headersComToken() });
+  },
+
   async atualizarFirmwareEsp32(sala) {
     return chamar(`/admin/esp32/${encodeURIComponent(sala)}/ota`, { method: "POST", headers: headersComToken() });
   },
