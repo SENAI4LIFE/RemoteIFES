@@ -156,6 +156,135 @@ test("keeps a suggestion blocked when a one-off outside its window suppresses ow
   assert.throws(() => agendamentos.criar({ ...sugestoes[0], data: HOJE, usuarioId: ADMIN.id }), /conflito/);
 });
 
+function registrarSemanas(opcoes = {}, datas = ["2026-11-23", "2026-11-30", "2026-12-07"]) {
+  for (const data of datas) registrar({ ...opcoes, data });
+}
+
+function sugeridaSemanal() {
+  return recomendar(ADMIN.id).sugestoes.find(({ origem }) => origem === "semanal");
+}
+
+test("requires three distinct weeks of personal one-off history on the same weekday and the weekly toggle", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: AGORA });
+  configuracoes.validarEAtualizar({ agendamentosSemanais: true }, SUPERADMIN);
+  registrarSemanas({}, ["2026-11-30", "2026-12-07", "2026-12-07", "2026-12-08"]);
+  registrar({ data: "2026-11-23", diasSemanais: "1" });
+  registrar({ data: "2026-11-23", usuarioId: OUTRO.id });
+  assert.equal(sugeridaSemanal(), undefined);
+  registrar({ data: "2026-11-23" });
+  assert.deepEqual(sugeridaSemanal(), {
+    sala: "R-1", horaInicio: "09:00", horaFim: "10:00", temperatura: 24, modo: "reserva",
+    ligarInicio: null, ligarFim: null, origem: "semanal", ocorrencias: 3, avisos: [],
+    podeCriar: true, data: HOJE, diasSemana: [1],
+  });
+  configuracoes.validarEAtualizar({ agendamentosSemanais: false }, SUPERADMIN);
+  assert.equal(sugeridaSemanal(), undefined);
+});
+
+test("counts ISO weeks across the year boundary", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-14T07:00:00-03:00") });
+  configuracoes.validarEAtualizar({ agendamentosSemanais: true }, SUPERADMIN);
+  registrarSemanas({}, ["2026-12-21", "2026-12-28", "2027-01-04"]);
+  registrarSemanas({}, ["2026-12-27", "2027-01-03", "2027-01-10"]);
+  const semanal = sugeridaSemanal();
+  assert.deepEqual(semanal.diasSemana, [0, 1]);
+  assert.equal(semanal.ocorrencias, 3);
+  assert.equal(semanal.data, "2027-01-14");
+});
+
+test("ranks weekly patterns by distinct qualifying weeks then recency, after the latest suggestion", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: AGORA });
+  configuracoes.validarEAtualizar({ agendamentosSemanais: true }, SUPERADMIN);
+  registrarSemanas({ sala: "R-1" }, ["2026-11-30", "2026-12-07", HOJE, HOJE, HOJE]);
+  registrarSemanas({ sala: "R-2" }, ["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07"]);
+  registrarSemanas({ sala: "R-3" }, ["2026-11-20", "2026-11-27", "2026-12-04", "2026-12-11"]);
+  registrar({ sala: "R-4", data: HOJE, criadoEm: `${HOJE} 13:00:00` });
+  const { sugestoes } = recomendar(ADMIN.id);
+  assert.equal(sugestoes.length, 3);
+  assert.equal(sugestoes[0].origem, "repetir_ultimo");
+  assert.equal(sugestoes[0].sala, "R-4");
+  assert.equal(sugestoes[1].origem, "semanal");
+  assert.equal(sugestoes[1].sala, "R-3");
+  assert.equal(sugestoes[1].ocorrencias, 4);
+  assert.notEqual(sugestoes[2].origem, "semanal");
+});
+
+test("combines qualifying weekdays and drops days contained in the user's active weekly schedules", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: AGORA });
+  configuracoes.validarEAtualizar({ agendamentosSemanais: true }, SUPERADMIN);
+  registrarSemanas();
+  registrarSemanas({}, ["2026-11-26", "2026-12-03", "2026-12-10"]);
+  registrar({ data: "2026-12-09" });
+  assert.deepEqual(sugeridaSemanal().diasSemana, [1, 4]);
+  assert.equal(sugeridaSemanal().ocorrencias, 3);
+  registrar({ horaInicio: "08:00", horaFim: "11:00", diasSemanais: "1", ativo: 1 });
+  assert.deepEqual(sugeridaSemanal().diasSemana, [4]);
+  assert.equal(sugeridaSemanal().podeCriar, true);
+  registrar({ diasSemanais: "4", ativo: 1 });
+  assert.equal(sugeridaSemanal(), undefined);
+});
+
+test("blocks weekly suggestions on shared weekdays without disclosing other users", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: AGORA });
+  configuracoes.validarEAtualizar({ agendamentosSemanais: true }, SUPERADMIN);
+  registrarSemanas();
+  registrarSemanas({}, ["2026-11-26", "2026-12-03", "2026-12-10"]);
+  const conflito = { usuarioId: OUTRO.id, ativo: 1, horaInicio: "09:30", horaFim: "10:30" };
+  registrar({ ...conflito, data: "2026-12-10" });
+  registrar({ ...conflito, data: "2026-12-15" });
+  assert.equal(sugeridaSemanal().podeCriar, true);
+
+  for (const [campos, quando] of [[{ diasSemanais: "2,4" }, "toda qui"], [{ data: "2026-12-17" }, "em 2026-12-17"]]) {
+    const { lastInsertRowid } = registrar({ ...conflito, ...campos });
+    const sugestao = sugeridaSemanal();
+    assert.equal(sugestao.podeCriar, false);
+    assert.deepEqual(sugestao.avisos, [`Horário em conflito com outro agendamento ${quando} (09:30–10:30).`]);
+    assert.throws(() => agendamentos.criar({ ...sugestao, usuarioId: ADMIN.id }), /conflito/);
+    db.prepare("DELETE FROM agendamentos WHERE id = ?").run(lastInsertRowid);
+  }
+});
+
+test("checks shutdown and clamps temperature before creating an elapsed weekly reservation", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(`${HOJE}T23:00:00-03:00`) });
+  configuracoes.validarEAtualizar({ agendamentosSemanais: true, desligamentoDiario: { ativo: true, hora: "21:00" } }, SUPERADMIN);
+  db.prepare("UPDATE salas SET temperaturaMinima = 24 WHERE sala = 'R-1'").run();
+  registrarSemanas({ horaInicio: "20:00", horaFim: "22:00", temperatura: 23, modo: "ligar_completo" });
+  registrar({
+    data: "2026-12-07", horaInicio: "20:00", horaFim: "22:00", temperatura: 23, modo: "ligar_intervalo",
+    ligarInicio: "20:30", ligarFim: "21:30",
+  });
+  const bloqueada = sugeridaSemanal();
+  assert.equal(bloqueada.podeCriar, false);
+  assert.equal(bloqueada.temperatura, 24);
+  assert.equal(bloqueada.modo, "ligar_intervalo");
+  assert.equal(bloqueada.ligarInicio, "20:30");
+  assert.equal(bloqueada.ligarFim, "21:30");
+  assert.match(bloqueada.avisos[0], /desligamento diário das 21:00/);
+  assert.match(bloqueada.avisos[1], /Temperatura ajustada para 24 °C/);
+  assert.throws(() => agendamentos.criar({ ...bloqueada, usuarioId: ADMIN.id }), /desligamento diário/);
+
+  db.prepare("UPDATE agendamentos SET modo = 'reserva' WHERE sala = 'R-1'").run();
+  const sugestao = sugeridaSemanal();
+  assert.equal(sugestao.podeCriar, true);
+  assert.deepEqual(recomendar(ADMIN.id).sugestoes, [sugestao]);
+  const criada = agendamentos.criar({ ...sugestao, usuarioId: ADMIN.id });
+  assert.equal(criada.diasSemanais, "1");
+  assert.equal(criada.data, HOJE);
+  assert.equal(criada.temperatura, 24);
+  assert.equal(criada.modo, "reserva");
+});
+
+test("checks the active cap and turn-on interval for a weekly suggestion", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: AGORA });
+  configuracoes.validarEAtualizar({ agendamentosSemanais: true }, SUPERADMIN);
+  registrarSemanas({ modo: "ligar_intervalo", ligarInicio: "08:30", ligarFim: "09:30" });
+  for (let i = 0; i < 5; i++) registrar({ sala: "R-2", ativo: 1 });
+  const sugestao = sugeridaSemanal();
+  assert.equal(sugestao.podeCriar, false);
+  assert.match(sugestao.avisos[0], /limite de 5 agendamentos ativos/);
+  assert.match(sugestao.avisos[1], /dentro do período reservado/);
+});
+
 test("blocks a suggestion whose stored turn-on interval falls outside its reservation", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: AGORA });
   registrar({ modo: "ligar_intervalo", ligarInicio: "08:30", ligarFim: "09:30" });

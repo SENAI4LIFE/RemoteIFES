@@ -146,6 +146,12 @@ function diaDaSemana(dataISO) {
 
 const NOMES_DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
+function descreverHorarioAgendado(ag, diasPropostos = null) {
+  const dias = diasDoAgendamento(ag).filter((d) => !diasPropostos || diasPropostos.includes(d));
+  const quando = dias.length ? `toda ${dias.map((d) => NOMES_DIAS[d]).join(", ")}` : `em ${ag.data}`;
+  return `${quando} (${ag.horaInicio}–${ag.horaFim})`;
+}
+
 function agendamentosConflitam(novoAg, existente, semanais) {
   // Paused weekly schedules never run, so they do not block one-off bookings; on reactivation the
   // one-off booking wins over the weekly occurrence it overlaps (see agendamentoOcorreHoje).
@@ -163,9 +169,7 @@ function validarConflito(sala, novoAg, ignorarId = null) {
   const semanais = semanaisAtivos();
   for (const ag of existentes) {
     if (agendamentosConflitam(novoAg, ag, semanais)) {
-      const dias = diasDoAgendamento(ag);
-      const quando = dias.length ? `toda ${dias.map((d) => NOMES_DIAS[d]).join(", ")}` : `em ${ag.data}`;
-      throw new Error(`conflito com outro agendamento já existente nesta sala ${quando} (${ag.horaInicio}–${ag.horaFim})`);
+      throw new Error(`conflito com outro agendamento já existente nesta sala ${descreverHorarioAgendado(ag)}`);
     }
   }
 }
@@ -319,6 +323,7 @@ function listarAtivosParaAgendador(dataISO = dataAtualBrasiliaISO()) {
 
 module.exports = {
   agendamentosConflitam,
+  descreverHorarioAgendado,
   diaDaSemana,
   erroHorarioAgendamento,
   erroIntervaloLigar,

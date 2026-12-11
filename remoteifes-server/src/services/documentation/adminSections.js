@@ -38,7 +38,7 @@ const adminSections = [
     verNoApp: "/agenda",
     corpo: [
       { t: "p", texto: "<strong>Agenda</strong> cria reservas do dia atual no fuso de Brasília; com <strong>Agendamentos semanais</strong> ativado nas Configurações, marcar dias da semana faz a reserva se repetir nesses dias a partir de hoje. <strong>Grade</strong> consulta, por sala e data, os períodos fixos entre 07:00 e 22:10. Na implementação atual não existe edição: para corrigir dados, exclua e recrie." },
-      { t: "p", texto: "<strong>Sugestões para você</strong> usa seu histórico para propor agendamentos avulsos para hoje. Toque em <strong>Usar</strong> para preencher e ajustar o formulário ou em <strong>Agendar</strong> para confirmar direto quando a sugestão estiver disponível. Confira os avisos de conflito e desligamento diário." },
+      { t: "p", texto: "<strong>Sugestões para você</strong> usa seu histórico para propor agendamentos avulsos para hoje. Quando os semanais estão ativados, a Agenda pode sugerir repetir uma reserva feita na mesma sala, horário e dia da semana em pelo menos três semanas distintas. Toque em <strong>Usar</strong> para preencher e ajustar o formulário ou em <strong>Agendar</strong> para confirmar direto quando a sugestão estiver disponível. Confira os avisos de conflito e desligamento diário." },
       { t: "fluxo", titulo: "Novo agendamento", itens: [
         { tipo: "screen", texto: "Agenda" },
         { tipo: "action", texto: "Sala" },

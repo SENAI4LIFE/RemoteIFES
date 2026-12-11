@@ -14,13 +14,14 @@ const agendaSugestoes = document.getElementById("agendaSugestoes");
 const agendaSugestoesList = document.getElementById("agendaSugestoesList");
 
 const NOMES_DIAS_AGENDA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const ORDEM_DIAS_AGENDA = [1, 2, 3, 4, 5, 6, 0];
 const DIAS_SUGESTAO = ["aos domingos", "às segundas", "às terças", "às quartas", "às quintas", "às sextas", "aos sábados"];
+const FORMATADOR_DIAS_SUGESTAO = new Intl.ListFormat("pt-BR");
 let agendaOpcoes = { semanais: false, desligamentoDiario: null };
 let agendaLeituraSugestoes = 0;
 
 function textoDiasAgenda(dias) {
-  const ordem = [1, 2, 3, 4, 5, 6, 0];
-  return ordem.filter((d) => dias.includes(d)).map((d) => NOMES_DIAS_AGENDA[d]).join(", ");
+  return ORDEM_DIAS_AGENDA.filter((d) => dias.includes(d)).map((d) => NOMES_DIAS_AGENDA[d]).join(", ");
 }
 
 // Each list read gets a sequence number, and a confirmed removal is tagged with the current read's
@@ -100,17 +101,27 @@ const Schedule = {
     };
     agendaSugestoesList.replaceChildren();
     for (const sugestao of sugestoes) {
-      const { sala, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim } = sugestao;
+      const { sala, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim, diasSemana = [] } = sugestao;
+      const semanal = sugestao.origem === "semanal";
       const dados = { sala, data, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim };
+      let titulo = RoomsData.rotulo(sala);
+      let motivo = motivos[sugestao.origem];
+      if (semanal) {
+        dados.data = sugestao.data;
+        dados.diasSemana = diasSemana;
+        titulo += ` · toda ${textoDiasAgenda(diasSemana)}`;
+        const dias = ORDEM_DIAS_AGENDA.filter((d) => diasSemana.includes(d)).map((d) => DIAS_SUGESTAO[d]);
+        motivo = `Você costuma reservar ${FORMATADOR_DIAS_SUGESTAO.format(dias)} toda semana`;
+      }
       const detalheModo = modo === "ligar_intervalo"
         ? `${MODO_NOME[modo]} (${ligarInicio}–${ligarFim})`
         : MODO_NOME[modo];
       const li = document.createElement("li");
       li.innerHTML = `
         <div>
-          <div class="room-name">${escapeHtml(RoomsData.rotulo(sala))} · ${escapeHtml(horaInicio)}–${escapeHtml(horaFim)}</div>
+          <div class="room-name">${escapeHtml(titulo)} · ${escapeHtml(horaInicio)}–${escapeHtml(horaFim)}</div>
           <div class="room-sub">${escapeHtml(String(temperatura))}°C · ${escapeHtml(detalheModo)}</div>
-          <div class="room-sub">${escapeHtml(motivos[sugestao.origem])}</div>
+          <div class="room-sub">${escapeHtml(motivo)}</div>
           ${sugestao.avisos.map((aviso) => `<div class="room-sub">${escapeHtml(aviso)}</div>`).join("")}
         </div>
         <div class="agenda-actions">
@@ -118,9 +129,9 @@ const Schedule = {
           ${sugestao.podeCriar ? '<button type="button" class="link-btn agenda-agendar">Agendar</button>' : ""}
         </div>
       `;
-      // A suggestion left on screen past its window or past midnight would book a stale slot.
+      // A weekly suggestion still has future occurrences once today's window has elapsed.
       const expirada = async () => {
-        if (Tempo.dataAtualBrasiliaISO() === data && horaFim > Tempo.horaAtualBrasilia()) return false;
+        if (Tempo.dataAtualBrasiliaISO() === dados.data && (semanal || horaFim > Tempo.horaAtualBrasilia())) return false;
         Toast.aviso("Esta sugestão não vale mais; as sugestões foram atualizadas.");
         await this.carregarSugestoes();
         return true;
@@ -146,13 +157,21 @@ const Schedule = {
     agendaSugestoes.classList.toggle("hidden", !sugestoes.length);
   },
 
-  async usarSugestao({ sala, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim }) {
+  async usarSugestao({ sala, data, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim, diasSemana = [] }) {
+    if (diasSemana.length && !agendaOpcoes.semanais) await this.carregarOpcoes();
+    // Weekly schedules were turned off after the suggestion loaded: filling the form would book a one-off.
+    if (diasSemana.length && !agendaOpcoes.semanais) {
+      Toast.aviso("Os agendamentos semanais foram desativados; as sugestões foram atualizadas.");
+      await this.carregarSugestoes();
+      return;
+    }
     agendaSalaSelect.value = sala;
     if (!agendaSalaSelect.value) {
       agendaSalaSelect.removeAttribute("data-carregado");
       await this.carregarSalas();
       agendaSalaSelect.value = sala;
     }
+    agendaDataInput.value = data.split("-").reverse().join("/");
     document.getElementById("agendaHoraInicio").value = horaInicio;
     document.getElementById("agendaHoraFim").value = horaFim;
     document.getElementById("agendaTemperatura").value = temperatura;
@@ -160,7 +179,10 @@ const Schedule = {
     agendaIntervaloRow.classList.toggle("hidden", modo !== "ligar_intervalo");
     document.getElementById("agendaLigarInicio").value = ligarInicio || "";
     document.getElementById("agendaLigarFim").value = ligarFim || "";
-    document.querySelectorAll('input[name="agendaDia"]').forEach((caixa) => { caixa.checked = false; });
+    agendaSemanalRow.classList.toggle("hidden", !agendaOpcoes.semanais);
+    document.querySelectorAll('input[name="agendaDia"]').forEach((caixa) => {
+      caixa.checked = agendaOpcoes.semanais && diasSemana.includes(Number(caixa.value));
+    });
     agendaSalaSelect.dispatchEvent(new Event("change"));
   },
 

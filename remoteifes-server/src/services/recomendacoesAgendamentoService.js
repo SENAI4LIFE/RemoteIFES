@@ -51,10 +51,7 @@ function agrupar(historico, dia) {
   return { grupos: [...grupos.values()], historicoDia };
 }
 
-function ativosPorSala(salas, hoje, semanais) {
-  const filtroData = semanais
-    ? "a.data <= ? AND (a.data = ? OR (a.diasSemanais IS NOT NULL AND a.diasSemanais != ''))"
-    : "a.data = ?";
+function ativosPorSala(salas, filtroData, data) {
   // Keep the capped set of rooms on the outer side of the join.
   const ativos = db.prepare(`
     SELECT a.sala, a.usuarioId, a.data, a.horaInicio, a.horaFim, a.diasSemanais
@@ -62,7 +59,7 @@ function ativosPorSala(salas, hoje, semanais) {
     CROSS JOIN agendamentos a
     WHERE a.sala = s.value AND a.ativo = 1 AND ${filtroData}
     ORDER BY a.id
-  `).all(JSON.stringify(salas), ...(semanais ? [hoje, hoje] : [hoje]));
+  `).all(JSON.stringify(salas), ...data);
   const porSala = new Map();
   for (const ag of ativos) {
     if (!porSala.has(ag.sala)) porSala.set(ag.sala, []);
@@ -71,13 +68,53 @@ function ativosPorSala(salas, hoje, semanais) {
   return porSala;
 }
 
+function selecionarSemanal(historico, usuarioId, hoje) {
+  const grupos = new Map();
+  for (const [ordem, ag] of historico.entries()) {
+    if (diasDoAgendamento(ag).length) continue;
+    const dia = agendamentos.diaDaSemana(ag.data);
+    if (!Number.isInteger(dia)) continue;
+    const chave = JSON.stringify([ag.sala, ag.horaInicio, ag.horaFim]);
+    if (!grupos.has(chave)) grupos.set(chave, new Map());
+    const dias = grupos.get(chave);
+    if (!dias.has(dia)) dias.set(dia, { recente: ag, ordem, semanas: new Set() });
+    // The Monday's date identifies an ISO week even across calendar years.
+    dias.get(dia).semanas.add(deslocarDataISO(ag.data, -((dia + 6) % 7)));
+  }
+
+  const padroes = [...grupos.values()]
+    .map((dias) => [...dias].filter(([, padrao]) => padrao.semanas.size >= 3))
+    .filter((dias) => dias.length);
+  if (!padroes.length) return null;
+  const salas = [...new Set(padroes.map((dias) => dias[0][1].recente.sala))];
+  const ativos = ativosPorSala(salas, "(a.data >= ? OR (a.diasSemanais IS NOT NULL AND a.diasSemanais != ''))", [hoje]);
+  let melhor = null;
+  for (const padrao of padroes) {
+    const { sala, horaInicio, horaFim } = padrao[0][1].recente;
+    const agendados = ativos.get(sala) || [];
+    const cobertos = new Set(agendados
+      .filter((ag) => ag.usuarioId === usuarioId && ag.horaInicio <= horaInicio && ag.horaFim >= horaFim)
+      .flatMap(diasDoAgendamento));
+    const dias = padrao.filter(([dia]) => !cobertos.has(dia));
+    if (!dias.length) continue;
+    const ocorrencias = new Set(dias.flatMap(([, { semanas }]) => [...semanas])).size;
+    const { recente, ordem } = dias.reduce((maisRecente, [, dia]) => dia.ordem < maisRecente.ordem ? dia : maisRecente, dias[0][1]);
+    if (!melhor || ocorrencias > melhor.ocorrencias || (ocorrencias === melhor.ocorrencias && ordem < melhor.ordem)) {
+      const diasSemana = dias.map(([dia]) => dia).sort((a, b) => a - b);
+      melhor = { recente, ordem, ocorrencias, diasSemana, agendados };
+    }
+  }
+  return melhor;
+}
+
 function avaliar(grupo, origem, usuarioId, hoje, ativos, cfg, erroLimite) {
   const { sala, horaInicio, horaFim } = grupo.recente;
-  const proposta = { data: hoje, horaInicio, horaFim };
+  const { diasSemana } = grupo;
+  const proposta = { data: hoje, horaInicio, horaFim, diasSemanais: diasSemana?.join(",") };
   const conflitos = ativos.filter((ag) => agendamentos.agendamentosConflitam(proposta, ag, cfg.agendamentosSemanais));
   const temAvulso = (ag) => ativos.some((a) => a.data === hoje && !a.diasSemanais
     && agendamentos.agendamentosConflitam(ag, a, true));
-  if (conflitos.some((ag) => ag.usuarioId === usuarioId && ag.horaInicio <= horaInicio && ag.horaFim >= horaFim
+  if (!diasSemana && conflitos.some((ag) => ag.usuarioId === usuarioId && ag.horaInicio <= horaInicio && ag.horaFim >= horaFim
     && agendamentoOcorreHoje(ag, hoje, cfg, temAvulso))) return null;
 
   const { minima, maxima } = configuracoes.limitesEfetivosDaSala(grupo.recente, cfg);
@@ -90,12 +127,18 @@ function avaliar(grupo, origem, usuarioId, hoje, ativos, cfg, erroLimite) {
   const erroCorte = modo !== "reserva" && !erroIntervalo
     && erroJanelaLigar(sala, ligarInicio || horaInicio, ligarFim || horaFim, cfg.desligamentoDiario);
   const conflito = conflitos.find((ag) => ag.usuarioId !== usuarioId) || conflitos[0];
-  const erroConflito = conflito && `Horário em conflito com outro agendamento (${conflito.horaInicio}–${conflito.horaFim}).`;
+  const horarioConflito = conflito && (diasSemana
+    ? agendamentos.descreverHorarioAgendado(conflito, diasSemana)
+    : `(${conflito.horaInicio}–${conflito.horaFim})`);
+  const erroConflito = conflito && `Horário em conflito com outro agendamento ${horarioConflito}.`;
   const avisos = [erroLimite, erroIntervalo, erroCorte, erroConflito].filter(Boolean);
   const podeCriar = avisos.length === 0;
   if (temperatura !== original) avisos.push(`Temperatura ajustada para ${temperatura} °C conforme o limite atual da sala.`);
 
-  return { sala, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim, origem, ocorrencias: grupo.ocorrencias, avisos, podeCriar };
+  return {
+    sala, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim, origem, ocorrencias: grupo.ocorrencias, avisos, podeCriar,
+    ...(diasSemana ? { data: hoje, diasSemana } : {}),
+  };
 }
 
 function recomendar(usuarioId, agora = new Date()) {
@@ -119,17 +162,26 @@ function recomendar(usuarioId, agora = new Date()) {
   // Groups already follow recency, which breaks ties in the weekday-weighted ranking.
   padroes.sort((a, b) => (b.ocorrencias + b.noDia) - (a.ocorrencias + a.noDia));
   const candidatos = [ultimo, ...padroes].filter(({ recente }) => recente.horaFim > hora);
+  const cfg = configuracoes.obter();
+  const semanal = cfg.agendamentosSemanais === true ? selecionarSemanal(historico, usuarioId, hoje) : null;
   const sugestoes = [];
-  if (candidatos.length) {
-    const cfg = configuracoes.obter();
+  if (candidatos.length || semanal) {
+    const filtroData = cfg.agendamentosSemanais
+      ? "a.data <= ? AND (a.data = ? OR (a.diasSemanais IS NOT NULL AND a.diasSemanais != ''))"
+      : "a.data = ?";
     const salas = [...new Set(candidatos.map(({ recente }) => recente.sala))];
-    const ativos = ativosPorSala(salas, hoje, cfg.agendamentosSemanais);
+    const ativos = salas.length ? ativosPorSala(salas, filtroData, cfg.agendamentosSemanais ? [hoje, hoje] : [hoje]) : new Map();
     const erroLimite = agendamentos.erroLimiteAtivos(usuarioId);
+    const limiteAvulsas = semanal ? MAX_SUGESTOES - 1 : MAX_SUGESTOES;
     for (const grupo of candidatos) {
       const origem = grupo === ultimo ? "repetir_ultimo" : grupo.noDia ? "padrao_dia_semana" : "padrao_frequente";
       const sugestao = avaliar(grupo, origem, usuarioId, hoje, ativos.get(grupo.recente.sala) || [], cfg, erroLimite);
       if (sugestao) sugestoes.push(sugestao);
-      if (sugestoes.length === MAX_SUGESTOES) break;
+      if (sugestoes.length === limiteAvulsas) break;
+    }
+    if (semanal) {
+      const posicao = sugestoes[0]?.origem === "repetir_ultimo" ? 1 : 0;
+      sugestoes.splice(posicao, 0, avaliar(semanal, "semanal", usuarioId, hoje, semanal.agendados, cfg, erroLimite));
     }
   }
   return {

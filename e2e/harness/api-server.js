@@ -30,6 +30,7 @@ const otaService = require(path.join(RAIZ_SERVIDOR, "src", "services", "otaServi
 const protocolosIrService = require(path.join(RAIZ_SERVIDOR, "src", "services", "protocolosIrService"));
 const configuracoesService = require(path.join(RAIZ_SERVIDOR, "src", "services", "configuracoesService"));
 const monitoramentoService = require(path.join(RAIZ_SERVIDOR, "src", "services", "monitoramentoService"));
+const { dataAtualBrasiliaISO, deslocarDataISO } = require(path.join(RAIZ_SERVIDOR, "src", "utils", "tempo"));
 
 const { iniciarFakeEsp32 } = require("./fake-esp32");
 
@@ -152,6 +153,24 @@ app.get("/__e2e/esp32", (req, res) => {
 app.post("/__e2e/auto-ligar/:valor", (req, res) => {
   configuracoesService.validarEAtualizar({ autoLigar: req.params.valor === "on" }, { id: 1, nivel: 3 });
   res.json({ ok: true, autoLigar: configuracoesService.obter().autoLigar });
+});
+
+app.post("/__e2e/agendamentos-historico", (req, res) => {
+  const { id } = usuariosService.buscarPorUsuario("e2e_admin");
+  const hoje = dataAtualBrasiliaISO();
+  const dia = new Date(`${hoje}T12:00:00Z`).getUTCDay();
+  const segunda = deslocarDataISO(hoje, -((dia + 6) % 7));
+  const inserir = db.prepare(`
+    INSERT INTO agendamentos (sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, ativo, criadoEm)
+    VALUES ('A-109', ?, ?, '00:00', '00:01', 24, 'reserva', 0, ?)
+  `);
+  for (const semana of [-21, -14, -7]) {
+    for (const dias of [semana, semana + 3]) {
+      const data = deslocarDataISO(segunda, dias);
+      inserir.run(id, data, `${data} 12:00:00`);
+    }
+  }
+  res.json({ ok: true, hoje });
 });
 
 function limparReleaseE2E() {
