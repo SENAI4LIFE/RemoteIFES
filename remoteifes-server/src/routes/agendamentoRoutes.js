@@ -4,6 +4,7 @@ const agendamentosService = require("../services/agendamentosService");
 const recomendacoesAgendamentoService = require("../services/recomendacoesAgendamentoService");
 const auditoriaService = require("../services/auditoriaService");
 const logger = require("../utils/logger");
+const { dataAtualBrasiliaISO } = require("../utils/tempo");
 
 const router = express.Router();
 router.use("/agendamentos", exigirLogin, exigirAdmin);
@@ -25,12 +26,18 @@ router.get("/agendamentos", (req, res) => {
 });
 
 router.get("/agendamentos/opcoes", (req, res) => {
+  res.set("Cache-Control", "no-store");
   res.json({ ok: true, ...agendamentosService.opcoes() });
 });
 
 router.get("/agendamentos/recomendacoes", (req, res) => {
   res.set("Cache-Control", "no-store");
-  res.json({ ok: true, ...recomendacoesAgendamentoService.recomendar(req.usuario.id) });
+  const agora = new Date();
+  const hoje = dataAtualBrasiliaISO(agora);
+  const { data = hoje } = req.query;
+  const erro = agendamentosService.erroDataAgendamento(data, hoje);
+  if (erro) return res.status(400).json({ ok: false, erro });
+  res.json({ ok: true, ...recomendacoesAgendamentoService.recomendar(req.usuario.id, agora, data) });
 });
 
 router.post("/agendamentos", (req, res) => {

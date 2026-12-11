@@ -1,4 +1,4 @@
-const { aplicarComando, aplicarInicioAgendamento, verificarTimeouts, agendamentoOcorreHoje, intencaoAlteradaDesde } = require("../services/salasService");
+const { aplicarComando, aplicarInicioAgendamento, verificarTimeouts, intencaoAlteradaDesde } = require("../services/salasService");
 const {
   listarAtivosParaAgendador,
   listarDesligamentosPendentesDeOntem,
@@ -29,12 +29,13 @@ const BACKUP_AUTOMATICO = String(
 const BACKUP_INTERVALO_MS = normalizarInteiro(process.env.BACKUP_INTERVALO_HORAS, 24, 1, 8760) * 60 * 60 * 1000;
 
 function verificarAgendamentos({ aoIniciar = false } = {}) {
-  const hora = horaAtualBrasilia();
-  const dataISO = dataAtualBrasiliaISO();
+  const agora = new Date();
+  const hora = horaAtualBrasilia(agora);
+  const dataISO = dataAtualBrasiliaISO(agora);
   const enviarAoDispositivo = !aoIniciar;
 
   try {
-    desligamentoDiarioService.verificar({ enviarAoDispositivo });
+    desligamentoDiarioService.verificar({ agora, enviarAoDispositivo });
   } catch (erro) {
     logger.error("desligamento-diario-falhou", { mensagem: erro.message });
     monitoramentoService.registrar("schedulerFalha", { tarefa: "desligamento-diario" });
@@ -57,9 +58,8 @@ function verificarAgendamentos({ aoIniciar = false } = {}) {
     }
   }
 
-  for (const ag of listarAtivosParaAgendador()) {
+  for (const ag of listarAtivosParaAgendador(dataISO)) {
     try {
-      if (!agendamentoOcorreHoje(ag, dataISO)) continue;
       if (ag.modo === "reserva") continue;
 
       const inicioLigar = ag.modo === "ligar_intervalo" ? ag.ligarInicio : ag.horaInicio;

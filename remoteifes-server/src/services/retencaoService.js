@@ -50,8 +50,8 @@ function alvosTemporais() {
     { nome: "notificacoes_antigas", sql: "DELETE FROM notificacoes WHERE criadoEm < datetime('now', ?)", dias: DIAS_NOTIFICACOES },
     { nome: "agendamentos_execucoes", sql: "DELETE FROM agendamentos_execucoes WHERE executadoEm < datetime('now', ?)", dias: DIAS_EXECUCOES },
     { nome: "desligamento_diario_execucoes", sql: "DELETE FROM desligamento_diario_execucoes WHERE executadoEm < datetime('now', ?)", dias: DIAS_EXECUCOES },
-    { nome: "agendamentos_execucoes_orfas", sql: "DELETE FROM agendamentos_execucoes WHERE agendamentoId IN (SELECT id FROM agendamentos WHERE data < date('now', ?) AND diasSemanais IS NULL)", dias: DIAS_AGENDAMENTOS },
-    { nome: "agendamentos_passados", sql: "DELETE FROM agendamentos WHERE data < date('now', ?) AND diasSemanais IS NULL", dias: DIAS_AGENDAMENTOS },
+    { nome: "agendamentos_execucoes_orfas", sql: "DELETE FROM agendamentos_execucoes WHERE agendamentoId IN (SELECT id FROM agendamentos WHERE data < date(?, ?) AND diasSemanais IS NULL)", dias: DIAS_AGENDAMENTOS, dataLocal: true },
+    { nome: "agendamentos_passados", sql: "DELETE FROM agendamentos WHERE data < date(?, ?) AND diasSemanais IS NULL", dias: DIAS_AGENDAMENTOS, dataLocal: true },
     { nome: "sessoes", sql: "DELETE FROM sessoes WHERE logout IS NOT NULL AND logout < datetime('now', ?)", dias: DIAS_SESSOES },
     { nome: "esp_detectados", sql: "DELETE FROM esp_detectados WHERE ultimaDeteccao < datetime('now', ?) AND mac NOT IN (SELECT mac FROM salas WHERE mac IS NOT NULL)", dias: DIAS_DETECCOES },
     { nome: "monitoramento_amostras", sql: "DELETE FROM monitoramento_amostras WHERE criadoEm < datetime('now', ?)", horas: monitoramento.RETENCAO_AMOSTRAS_HORAS },
@@ -104,10 +104,11 @@ function executarLimpezaRetencao() {
   } catch (erro) {
     logger.warn("retencao-consolidacao-monitoramento-falhou", { mensagem: erro.message });
   }
+  const hoje = dataAtualBrasiliaISO();
   for (const alvo of alvosTemporais()) {
     try {
       const prazo = alvo.horas ? `-${alvo.horas} hours` : `-${alvo.dias} days`;
-      const argumentos = alvo.dataLocal ? [dataAtualBrasiliaISO(), prazo] : [prazo];
+      const argumentos = alvo.dataLocal ? [hoje, prazo] : [prazo];
       const removidos = Number(db.prepare(alvo.sql).run(...argumentos).changes);
       if (removidos > 0) { resumo[alvo.nome] = removidos; algoRemovido = true; }
     } catch (erro) {

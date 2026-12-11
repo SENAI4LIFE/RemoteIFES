@@ -95,8 +95,10 @@ test("a suggestion left on screen past midnight is refreshed instead of booked",
   await page.clock.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
   const leitura = page.waitForResponse((resp) => new URL(resp.url()).pathname === "/agendamentos/recomendacoes");
   await sugestoes.getByRole("button", { name: "Agendar", exact: true }).click();
-  await leitura;
+  expect((await leitura).ok()).toBe(true);
   await expect(page.getByText("Esta sugestão não vale mais")).toBeVisible();
+  const dataAtualizada = await page.evaluate(() => Tempo.dataAtualBrasiliaISO());
+  await expect(page.locator("#agendaData")).toHaveValue(dataAtualizada);
   const lista = await (await request.get(`${API_URL}/agendamentos?sala=${SALA}`, { headers: autenticar("admin") })).json();
   expect(lista.filter((ag) => ag.ativo)).toHaveLength(0);
 });
@@ -116,7 +118,7 @@ test("fills weekly weekdays and books an elapsed weekly window with Agendar", as
   await page.locator('input[name="agendaDia"][value="2"]').check();
   await semanal.getByRole("button", { name: "Usar", exact: true }).click();
   await expect(page.locator("#agendaSemanalRow")).toBeVisible();
-  await expect(page.locator("#agendaData")).toHaveValue(hoje.split("-").reverse().join("/"));
+  await expect(page.locator("#agendaData")).toHaveValue(hoje);
   await expect(page.locator("#agendaHoraInicio")).toHaveValue("00:00");
   await expect(page.locator("#agendaHoraFim")).toHaveValue("00:01");
   await expect(page.locator('input[name="agendaDia"][value="1"]')).toBeChecked();
@@ -126,11 +128,12 @@ test("fills weekly weekdays and books an elapsed weekly window with Agendar", as
   await page.clock.setSystemTime(meioDia.getTime() + 24 * 60 * 60 * 1000);
   const leitura = page.waitForResponse((resp) => new URL(resp.url()).pathname === "/agendamentos/recomendacoes");
   await semanal.getByRole("button", { name: "Agendar", exact: true }).click();
-  await leitura;
+  expect((await leitura).ok()).toBe(true);
   await expect(page.getByText("Esta sugestão não vale mais")).toBeVisible();
   await expect(page.locator("#agendaList li").filter({ hasText: titulo })).toHaveCount(0);
 
   await page.clock.setSystemTime(meioDia);
+  await page.locator("#agendaData").fill(hoje);
   await semanal.getByRole("button", { name: "Agendar", exact: true }).click();
   await expect(page.locator("#agendaList li").filter({ hasText: titulo })).toBeVisible();
   await expect(semanal).toHaveCount(0);
@@ -138,6 +141,58 @@ test("fills weekly weekdays and books an elapsed weekly window with Agendar", as
   expect(lista.filter((ag) => ag.ativo)).toMatchObject([
     { sala: SALA, data: hoje, horaInicio: "00:00", horaFim: "00:01", diasSemana: [1, 4] },
   ]);
+});
+
+test("reloads suggestions for the selected future date and lists the booking on that date", async ({ page, context, request }) => {
+  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const amanha = new Date(new Date(`${hoje}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10);
+  // On December 31 the real API only accepts today, so exercise the future choice from December 30 in the browser.
+  const fimDoAno = hoje.endsWith("-12-31");
+  const data = fimDoAno ? hoje : amanha;
+  const dataInicial = fimDoAno ? `${hoje.slice(0, 4)}-12-30` : hoje;
+  await page.clock.install({ time: new Date(`${dataInicial}T12:00:00-03:00`) });
+  await injetarSessao(context, "admin");
+  await page.goto(`/#/agenda/${SALA}`);
+  const campoData = page.locator("#screen-agenda").getByLabel("Data", { exact: true });
+  await expect(campoData).toBeEditable();
+  await expect(campoData).toHaveValue(dataInicial);
+  await expect(campoData).toHaveAttribute("min", dataInicial);
+  await expect(campoData).toHaveAttribute("max", `${hoje.slice(0, 4)}-12-31`);
+
+  const leitura = page.waitForResponse((resp) => {
+    const url = new URL(resp.url());
+    return url.pathname === "/agendamentos/recomendacoes" && url.searchParams.get("data") === data;
+  });
+  await campoData.fill(data);
+  expect((await leitura).ok()).toBe(true);
+  await page.locator("#agendaSugestoes").getByRole("button", { name: "Usar", exact: true }).click();
+  await expect(campoData).toHaveValue(data);
+  await page.locator("#criarAgendaBtn").click();
+  const dataFormatada = data.split("-").reverse().join("/");
+  await expect(page.locator("#agendaList li").filter({ hasText: dataFormatada }).getByRole("button", { name: "desativar" })).toBeVisible();
+
+  const lista = await (await request.get(`${API_URL}/agendamentos?sala=${SALA}`, { headers: autenticar("admin") })).json();
+  expect(lista.filter((ag) => ag.ativo)).toMatchObject([{ ...JANELA, data, diasSemana: [] }]);
+  await page.goto(`/#/grade/${SALA}/${data}`);
+  await expect(page.locator("#gradeTabela")).toContainText(dataFormatada);
+  await expect(page.locator("#gradeTabela .grade-cell-ligado")).toHaveCount(2);
+});
+
+test("reopening Agenda refreshes the Brasília bounds across 2099 and 2100", async ({ page, context }) => {
+  await page.clock.install({ time: new Date("2100-01-01T02:59:00Z") });
+  await injetarSessao(context, "admin");
+  await page.goto("/#/agenda");
+  const campoData = page.locator("#agendaData");
+  await expect(campoData).toHaveValue("2099-12-31");
+  await expect(campoData).toHaveAttribute("min", "2099-12-31");
+  await expect(campoData).toHaveAttribute("max", "2099-12-31");
+  await page.goto("/#/grade");
+  await expect(page.locator("#screen-grade")).toBeVisible();
+  await page.clock.setSystemTime(new Date("2100-01-01T03:00:00Z"));
+  await page.goto("/#/agenda");
+  await expect(campoData).toHaveValue("2100-01-01");
+  await expect(campoData).toHaveAttribute("min", "2100-01-01");
+  await expect(campoData).toHaveAttribute("max", "2100-12-31");
 });
 
 test("hides suggestions after loading for an administrator without personal history", async ({ page, context }) => {

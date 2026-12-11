@@ -13,7 +13,7 @@ const FORMATADOR_PARTES = new Intl.DateTimeFormat("en-CA", {
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
-  hour12: false,
+  hourCycle: "h23",
 });
 
 function partesAgoraBrasilia(instante = new Date()) {
@@ -31,7 +31,13 @@ function horaAtualBrasilia(instante = new Date()) {
 
 function dataAtualBrasiliaISO(instante = new Date()) {
   const p = partesAgoraBrasilia(instante);
-  return `${p.year}-${p.month}-${p.day}`;
+  return `${p.year.padStart(4, "0")}-${p.month}-${p.day}`;
+}
+
+function dataISOValida(dataISO) {
+  if (typeof dataISO !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dataISO)) return false;
+  const instante = new Date(`${dataISO}T00:00:00Z`);
+  return Number.isFinite(instante.getTime()) && instante.toISOString().slice(0, 10) === dataISO;
 }
 
 // Instant in SQLite datetime('now') format (UTC), taken from the JavaScript clock.
@@ -40,8 +46,9 @@ function utcSqlite(instante = new Date()) {
 }
 
 function deslocarDataISO(dataISO, dias) {
-  const [ano, mes, dia] = dataISO.split("-").map(Number);
-  return new Date(Date.UTC(ano, mes - 1, dia + dias)).toISOString().slice(0, 10);
+  const instante = new Date(`${dataISO}T00:00:00Z`);
+  instante.setUTCDate(instante.getUTCDate() + dias);
+  return instante.toISOString().split("T")[0];
 }
 
 // UTC instant, in SQLite datetime('now') format, of a Brasília time (fixed UTC-3, no daylight
@@ -59,6 +66,7 @@ module.exports = {
   FUSO,
   horaAtualBrasilia,
   dataAtualBrasiliaISO,
+  dataISOValida,
   brasiliaParaUtcSqlite,
   paraEpochMs,
   utcSqlite,

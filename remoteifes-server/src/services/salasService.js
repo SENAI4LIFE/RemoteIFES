@@ -482,8 +482,10 @@ function agendamentoOcorreHoje(ag, dataISO, cfg = null, temAvulso = temAvulsoSob
 }
 
 function bloqueioAtivo(sala) {
-  const hora = horaAtualBrasilia();
-  const dataISO = dataAtualBrasiliaISO();
+  // One instant for both, so a lookup at midnight never pairs 23:59 with the next day.
+  const agora = new Date();
+  const hora = horaAtualBrasilia(agora);
+  const dataISO = dataAtualBrasiliaISO(agora);
 
   const agendamentos = db.prepare(`
     SELECT a.*, u.nome AS usuarioNome, u.usuario AS usuarioLogin

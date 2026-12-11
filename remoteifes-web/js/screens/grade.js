@@ -22,11 +22,6 @@ function periodoCoberto(periodo, inicio, fim) {
   return periodo.inicio >= inicio && periodo.inicio < fim;
 }
 
-function hojeISO() {
-  const agora = new Date();
-  return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}-${String(agora.getDate()).padStart(2, "0")}`;
-}
-
 const Grade = {
   async aoAbrir() {
     if (gradeSalaSelect.dataset.carregado !== "1") {
@@ -36,7 +31,7 @@ const Grade = {
         .join("");
       gradeSalaSelect.dataset.carregado = "1";
     }
-    if (!gradeDataInput.value) gradeDataInput.value = hojeISO();
+    if (!gradeDataInput.value) gradeDataInput.value = Tempo.dataAtualBrasiliaISO();
     await this.renderizar();
   },
 
@@ -46,14 +41,14 @@ const Grade = {
     if (!sala || !data) return;
 
     const [lista, opcoes] = await Promise.all([Api.listarAgendamentos(sala), Api.opcoesAgendamento()]);
+    if (sala !== gradeSalaSelect.value || data !== gradeDataInput.value) return;
     const semanais = !!(opcoes && opcoes.ok && opcoes.semanais);
     const diaSemana = new Date(`${data}T12:00:00Z`).getUTCDay();
-    const agendamentos = (Array.isArray(lista) ? lista : []).filter((a) => {
-      if (!a.ativo) return false;
-      const dias = Array.isArray(a.diasSemana) ? a.diasSemana : [];
-      if (!dias.length) return a.data === data;
-      return semanais && a.data <= data && dias.includes(diaSemana);
-    });
+    const ativos = (Array.isArray(lista) ? lista : []).filter((a) => a.ativo);
+    const avulsos = ativos.filter((a) => !a.diasSemana?.length && a.data === data);
+    const recorrentes = ativos.filter((a) => semanais && a.data <= data && a.diasSemana?.includes(diaSemana)
+      && !avulsos.some((avulso) => avulso.horaInicio < a.horaFim && avulso.horaFim > a.horaInicio));
+    const agendamentos = [...avulsos, ...recorrentes];
     const tabela = document.getElementById("gradeTabela");
 
     let html = `<thead><tr><th>Horário</th><th>${data.split("-").reverse().join("/")}</th></tr></thead><tbody>`;

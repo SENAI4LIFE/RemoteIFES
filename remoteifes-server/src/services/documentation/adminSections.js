@@ -37,8 +37,8 @@ const adminSections = [
     tags: ["Agendamentos", "reserva", "conflito", "horário", "Grade"],
     verNoApp: "/agenda",
     corpo: [
-      { t: "p", texto: "<strong>Agenda</strong> cria reservas do dia atual no fuso de Brasília; com <strong>Agendamentos semanais</strong> ativado nas Configurações, marcar dias da semana faz a reserva se repetir nesses dias a partir de hoje. <strong>Grade</strong> consulta, por sala e data, os períodos fixos entre 07:00 e 22:10. Na implementação atual não existe edição: para corrigir dados, exclua e recrie." },
-      { t: "p", texto: "<strong>Sugestões para você</strong> usa seu histórico para propor agendamentos avulsos para hoje. Quando os semanais estão ativados, a Agenda pode sugerir repetir uma reserva feita na mesma sala, horário e dia da semana em pelo menos três semanas distintas. Toque em <strong>Usar</strong> para preencher e ajustar o formulário ou em <strong>Agendar</strong> para confirmar direto quando a sugestão estiver disponível. Confira os avisos de conflito e desligamento diário." },
+      { t: "p", texto: "<strong>Agenda</strong> cria reservas de hoje até 31 de dezembro do ano atual, no fuso de Brasília. Com <strong>Agendamentos semanais</strong> ativado nas Configurações, marcar dias da semana faz a reserva se repetir nesses dias a partir da data escolhida. <strong>Grade</strong> consulta, por sala e data, os períodos fixos entre 07:00 e 22:10. Na implementação atual não existe edição: para corrigir dados, exclua e recrie." },
+      { t: "p", texto: "<strong>Sugestões para você</strong> usa seu histórico para propor agendamentos avulsos para a data escolhida. Quando os semanais estão ativados, a Agenda pode sugerir repetir uma reserva feita na mesma sala, horário e dia da semana em pelo menos três semanas distintas, a partir dessa data. Toque em <strong>Usar</strong> para preencher e ajustar o formulário ou em <strong>Agendar</strong> para confirmar direto quando a sugestão estiver disponível. Confira os avisos de conflito e desligamento diário." },
       { t: "fluxo", titulo: "Novo agendamento", itens: [
         { tipo: "screen", texto: "Agenda" },
         { tipo: "action", texto: "Sala" },
@@ -49,7 +49,7 @@ const adminSections = [
       ] },
       { t: "passos", itens: [
         "Antes de criar, abra <strong>Grade</strong>, escolha sala e data e confira os períodos ocupados.",
-        "Em <strong>Agenda</strong>, escolha a sala. A data é o dia atual e não é editável.",
+        "Em <strong>Agenda</strong>, escolha a sala e a data. O formulário abre com a data de hoje.",
         "Informe horários válidos no formato mostrado, com início anterior ao fim, e uma temperatura dentro dos limites efetivos da sala.",
         "Escolha o comportamento: apenas reservar; ligar durante todo o período; ou ligar somente em um intervalo contido na reserva.",
         "Use <strong>Criar agendamento</strong>. O sucesso é o novo item na lista; a Grade passa a representar reserva e acionamento nos períodos correspondentes.",

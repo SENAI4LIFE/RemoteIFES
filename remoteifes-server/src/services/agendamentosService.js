@@ -1,9 +1,8 @@
 const db = require("../config/database");
 const { buscar: buscarSala, agendamentoOcorreHoje, diasDoAgendamento } = require("./salasService");
-const { dataAtualBrasiliaISO, horaAtualBrasilia } = require("../utils/tempo");
+const { dataAtualBrasiliaISO, dataISOValida, horaAtualBrasilia } = require("../utils/tempo");
 
 const MODOS_VALIDOS = ["reserva", "ligar_completo", "ligar_intervalo"];
-const DATA_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const HORA_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function normalizarInteiro(valor, padrao, min, max) {
@@ -63,10 +62,24 @@ function semanaisAtivos() {
   return require("./configuracoesService").obter().agendamentosSemanais === true;
 }
 
+function dataMaximaAgendamento(hoje) {
+  return `${hoje.slice(0, 4)}-12-31`;
+}
+
+function erroDataAgendamento(data, hoje = dataAtualBrasiliaISO()) {
+  if (!dataISOValida(data)) return "informe uma data válida (AAAA-MM-DD) para o agendamento";
+  const maxima = dataMaximaAgendamento(hoje);
+  if (data < hoje || data > maxima) {
+    return `o agendamento deve ser para hoje ou uma data até 31/12/${maxima.slice(0, 4)}`;
+  }
+  return null;
+}
+
 function opcoes() {
   const cfg = require("./configuracoesService").obter();
   const dd = cfg.desligamentoDiario;
   return {
+    dataMaxima: dataMaximaAgendamento(dataAtualBrasiliaISO()),
     semanais: cfg.agendamentosSemanais === true,
     desligamentoDiario: { ativo: require("./desligamentoDiarioService").emVigor(dd), hora: dd.hora, escopo: dd.escopo, salas: dd.escopo === "selecionadas" ? dd.salas : [] },
   };
@@ -100,14 +113,15 @@ function listar({ sala, usuarioId } = {}) {
     query += " AND a.usuarioId = ?";
     params.push(usuarioId);
   }
-  query += " ORDER BY a.data, a.horaInicio";
+  query += " ORDER BY a.data, a.horaInicio, a.id";
 
   return db.prepare(query).all(...params).map(paraSaida);
 }
 
 function salasComAgendamentoAtivo() {
-  const hora = horaAtualBrasilia();
-  const hoje = dataAtualBrasiliaISO();
+  const agora = new Date();
+  const hora = horaAtualBrasilia(agora);
+  const hoje = dataAtualBrasiliaISO(agora);
   const reservas = db.prepare(`
     SELECT a.*, u.nome AS usuarioNome, u.usuario AS usuarioLogin
     FROM agendamentos a
@@ -190,12 +204,8 @@ function criar({ sala, usuarioId, data, horaInicio, horaFim, temperatura, modo, 
   const salaRow = buscarSala(sala);
   if (!salaRow) throw new Error("sala não encontrada");
 
-  if (!data || !DATA_REGEX.test(data)) {
-    throw new Error("informe uma data válida (AAAA-MM-DD) para o agendamento");
-  }
-  if (data !== dataAtualBrasiliaISO()) {
-    throw new Error("o agendamento só pode ser feito para o dia atual");
-  }
+  const erroData = erroDataAgendamento(data);
+  if (erroData) throw new Error(erroData);
   const dias = normalizarDiasSemana(diasSemana);
   if (dias.length && !semanaisAtivos()) {
     throw new Error("os agendamentos semanais estão desativados pela administração");
@@ -325,6 +335,7 @@ module.exports = {
   agendamentosConflitam,
   descreverHorarioAgendado,
   diaDaSemana,
+  erroDataAgendamento,
   erroHorarioAgendamento,
   erroIntervaloLigar,
   erroLimiteAtivos,

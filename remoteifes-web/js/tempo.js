@@ -1,21 +1,22 @@
 const Tempo = {
-  dataAtualBrasiliaISO() {
+  dataAtualBrasiliaISO(instante = new Date()) {
     const formatador = new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Sao_Paulo",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
     });
-    return formatador.format(new Date());
+    const partes = Object.fromEntries(formatador.formatToParts(instante).map(({ type, value }) => [type, value]));
+    return `${partes.year.padStart(4, "0")}-${partes.month}-${partes.day}`;
   },
 
-  horaAtualBrasilia() {
+  horaAtualBrasilia(instante = new Date()) {
     return new Intl.DateTimeFormat("en-GB", {
       timeZone: "America/Sao_Paulo",
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
-    }).format(new Date());
+    }).format(instante);
   },
 
   formatarDataHora(datetimeUtcSqlite) {

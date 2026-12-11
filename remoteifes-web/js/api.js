@@ -343,8 +343,8 @@ const Api = {
     return chamar("/agendamentos/opcoes", { headers: headersComToken() });
   },
 
-  async recomendacoesAgendamento() {
-    return chamar("/agendamentos/recomendacoes", { headers: headersComToken() });
+  async recomendacoesAgendamento(data) {
+    return chamar(`/agendamentos/recomendacoes?data=${encodeURIComponent(data)}`, { headers: headersComToken() });
   },
 
   async criarAgendamento(dados) {

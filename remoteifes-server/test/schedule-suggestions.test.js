@@ -296,7 +296,7 @@ test("blocks a suggestion whose stored turn-on interval falls outside its reserv
 
 test("warns when the active schedule limit is reached", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: AGORA });
-  for (let i = 0; i < 5; i++) registrar({ ativo: 1 });
+  for (let i = 0; i < 5; i++) registrar({ ativo: 1, data: i === 0 ? "2026-12-30" : "2026-12-07" });
   const [sugestao] = recomendar(ADMIN.id).sugestoes;
   assert.equal(sugestao.podeCriar, false);
   assert.match(sugestao.avisos.join(), /limite de 5 agendamentos ativos/);
@@ -320,11 +320,52 @@ test("keeps up to 200 recent rows for existing rooms and respects retention", ()
   assert.deepEqual(resultado.sugestoes.map(({ sala, ocorrencias }) => [sala, ocorrencias]), [["R-4", 1], ["R-3", 199]]);
 });
 
+test("uses the requested weekday and includes elapsed clock times only on future dates", () => {
+  const terca = "2026-12-15";
+  const agora = new Date(`${HOJE}T12:00:00-03:00`);
+  registrar({ sala: "R-1", data: "2026-12-07", horaFim: "11:00", modo: "ligar_completo" });
+  registrar({ sala: "R-2", data: "2026-12-08", horaInicio: "06:00", horaFim: "06:30" });
+  registrar({ sala: "R-2", data: "2026-12-01", horaInicio: "06:00", horaFim: "06:30" });
+  registrar({ sala: "R-3", data: "2026-12-13", horaFim: "11:00" });
+  registrar({ sala: "R-4", data: terca, ativo: 1 });
+  registrar({ sala: "R-1", data: terca, usuarioId: OUTRO.id, ativo: 1 });
+  registrar({ sala: "R-3", data: HOJE, usuarioId: OUTRO.id, ativo: 1 });
+
+  assert.deepEqual(recomendar(ADMIN.id, agora).sugestoes, []);
+  const resultado = recomendar(ADMIN.id, agora, terca);
+  assert.equal(resultado.historico, 4);
+  assert.equal(resultado.salaFrequente, "R-2");
+  assert.equal(resultado.horaInicioFrequente, "06:00");
+  assert.equal(resultado.duracaoTipicaMin, 30);
+  assert.deepEqual(resultado.sugestoes.map(({ sala, origem, podeCriar }) => [sala, origem, podeCriar]), [
+    ["R-3", "repetir_ultimo", true], ["R-2", "padrao_dia_semana", true], ["R-1", "padrao_frequente", false],
+  ]);
+  assert.match(resultado.sugestoes[2].avisos.join(), /conflito/);
+
+  configuracoes.validarEAtualizar({ agendamentosSemanais: true, desligamentoDiario: { ativo: true, hora: "10:00" } }, SUPERADMIN);
+  registrar({ sala: "R-2", data: terca, ativo: 1, diasSemanais: "2", horaInicio: "06:00", horaFim: "06:30" });
+  const { sugestoes } = recomendar(ADMIN.id, agora, terca);
+  assert.deepEqual(sugestoes.map(({ sala }) => sala), ["R-3", "R-1"]);
+  assert.match(sugestoes[1].avisos.join(), /desligamento diário das 10:00/);
+});
+
+test("starts weekly suggestions on the chosen date and considers only overlapping future one-offs", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: AGORA });
+  configuracoes.validarEAtualizar({ agendamentosSemanais: true }, SUPERADMIN);
+  registrarSemanas();
+  const data = "2026-12-22";
+  registrar({ data: "2026-12-21", usuarioId: OUTRO.id, ativo: 1 });
+  const sugerida = () => recomendar(ADMIN.id, AGORA, data).sugestoes.find(({ origem }) => origem === "semanal");
+  assert.equal(sugerida().data, data);
+  assert.equal(sugerida().podeCriar, true);
+
+  registrar({ data: "2026-12-29", ativo: 1, diasSemanais: "1" });
+  assert.match(sugerida().avisos.join(), /conflito.*toda seg/);
+  registrar({ data: "2026-12-28", usuarioId: OUTRO.id, ativo: 1 });
+  assert.match(sugerida().avisos.join(), /conflito.*em 2026-12-28/);
+});
+
 test("the route requires an administrator, ignores user overrides, and adds no audit event", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: new Date() });
-  registrar({ usuarioId: OUTRO.id, data: dataAtualBrasiliaISO() });
-  assert.deepEqual(recomendar(ADMIN.id), { historico: 0, sugestoes: [] });
-  assert.equal(recomendar(OUTRO.id).historico, 1);
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, resolve));
   try {
@@ -340,15 +381,41 @@ test("the route requires an administrator, ignores user overrides, and adds no a
     }
     const comum = await token(COMUM.usuario);
     const admin = await token(ADMIN.usuario);
+    t.mock.timers.enable({ apis: ["Date"], now: AGORA });
+    const login = AGORA.toISOString().slice(0, 19).replace("T", " ");
+    db.prepare("UPDATE sessoes SET login = ?, ultimoUso = ? WHERE usuarioId IN (?, ?)").run(login, login, COMUM.id, ADMIN.id);
+    registrar({ usuarioId: OUTRO.id, data: dataAtualBrasiliaISO() });
+    assert.deepEqual(recomendar(ADMIN.id), { historico: 0, sugestoes: [] });
+    assert.equal(recomendar(OUTRO.id).historico, 1);
     const auditoria = () => db.prepare("SELECT COUNT(*) AS n FROM auditoria_eventos").get().n;
     const eventos = auditoria();
     const rota = `${base}/agendamentos/recomendacoes?usuarioId=${OUTRO.id}&sala=R-1`;
     assert.equal((await fetch(rota)).status, 401);
     assert.equal((await fetch(rota, { headers: { Authorization: `Bearer ${comum}` } })).status, 403);
-    const resp = await fetch(rota, { headers: { Authorization: `Bearer ${admin}` } });
+    const buscar = (consulta = "") => fetch(`${rota}${consulta}`, { headers: { Authorization: `Bearer ${admin}` } });
+    const resp = await buscar();
     assert.equal(resp.status, 200);
     assert.match(resp.headers.get("Cache-Control"), /no-store/);
     assert.deepEqual(await resp.json(), { ok: true, historico: 0, sugestoes: [] });
+    const futuro = await buscar("&data=2026-12-31");
+    assert.equal(futuro.status, 200);
+    assert.deepEqual(await futuro.json(), { ok: true, historico: 0, sugestoes: [] });
+    registrar({ sala: "R-2", horaInicio: "06:00", horaFim: "06:30" });
+    assert.deepEqual((await (await buscar()).json()).sugestoes, []);
+    assert.deepEqual((await (await buscar("&data=2026-12-31")).json()).sugestoes.map(({ sala }) => sala), ["R-2"]);
+    for (const [consulta, erro] of [
+      ["&data=2026-02-30", "informe uma data válida (AAAA-MM-DD) para o agendamento"],
+      ["&data=2026-12-14&data=2026-12-15", "informe uma data válida (AAAA-MM-DD) para o agendamento"],
+      ["&data=2026-12-13", "o agendamento deve ser para hoje ou uma data até 31/12/2026"],
+      ["&data=2027-01-01", "o agendamento deve ser para hoje ou uma data até 31/12/2026"],
+    ]) {
+      const invalido = await buscar(consulta);
+      assert.equal(invalido.status, 400);
+      assert.deepEqual(await invalido.json(), { ok: false, erro });
+    }
+    const opcoes = await fetch(`${base}/agendamentos/opcoes`, { headers: { Authorization: `Bearer ${admin}` } });
+    assert.equal(opcoes.status, 200);
+    assert.equal((await opcoes.json()).dataMaxima, "2026-12-31");
     assert.equal(auditoria(), eventos);
   } finally {
     await new Promise((resolve) => server.close(resolve));
