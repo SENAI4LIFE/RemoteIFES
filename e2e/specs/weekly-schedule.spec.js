@@ -21,7 +21,7 @@ async function limpar(request) {
 
 test.afterEach(async ({ request }) => {
   await limpar(request);
-  await semanais(request, false);
+  await semanais(request, true);
 });
 
 test("the weekday choice appears only when weekly schedules are enabled, and a weekly schedule is listed by weekday", async ({ page, context, request }) => {
@@ -45,7 +45,8 @@ test("the weekday choice appears only when weekly schedules are enabled, and a w
   await expect(page.locator("#agendaList li .room-name").first()).toContainText("toda seg, qua · 06:00–07:00");
 });
 
-test("the superadministrator toggles weekly schedules in the settings and the choice persists", async ({ page, context }) => {
+test("the superadministrator toggles weekly schedules in the settings and the choice persists", async ({ page, context, request }) => {
+  await semanais(request, false);
   await injetarSessao(context, "superadmin");
   await page.goto("/#/admin/config");
   const caixa = page.locator("#cfgAgendamentosSemanais");

@@ -35,7 +35,7 @@ test.afterEach(async ({ request }) => {
   const headers = autenticar("admin");
   const lista = await (await request.get(`${API_URL}/agendamentos?sala=${SALA}`, { headers })).json();
   for (const ag of lista) await request.delete(`${API_URL}/agendamentos/${ag.id}`, { headers });
-  await semanais(request, false);
+  await semanais(request, true);
 });
 
 test("uses a suggestion to fill the form and books it as a one-off with Agendar", async ({ page, context, request }) => {

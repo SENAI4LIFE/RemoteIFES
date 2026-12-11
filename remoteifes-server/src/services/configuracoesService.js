@@ -19,7 +19,7 @@ const PADROES = {
   modoManutencao: false,
   espCredenciaisObrigatorias: process.env.NODE_ENV !== "test",
   espApExigirCredencial: false,
-  agendamentosSemanais: false,
+  agendamentosSemanais: true,
   desligamentoDiario: { ativo: false, hora: "23:00", escopo: "todas", salas: [], vigenteDesde: null },
 };
 

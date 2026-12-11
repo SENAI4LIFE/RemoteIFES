@@ -83,10 +83,37 @@ function ativarDesligamentoDiarioPadrao({ forcar = false } = {}) {
   }
 }
 
+// One-time switch to weekly schedules on by default. A database that kept the old disabled default
+// gets them on; the marker makes a later choice to turn them off final.
+const MARCA_AGENDAMENTOS_SEMANAIS = "_agendamentosSemanaisPadrao";
+
+function ativarAgendamentosSemanaisPadrao({ forcar = false } = {}) {
+  if (process.env.NODE_ENV === "test" && !forcar) return;
+  const gravar = db.prepare(`INSERT INTO configuracoes (chave, valor) VALUES (?, ?)
+    ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`);
+  // Reads inside the write lock, so an overlapping start cannot undo a choice made meanwhile.
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (!db.prepare("SELECT 1 FROM configuracoes WHERE chave = ?").get(MARCA_AGENDAMENTOS_SEMANAIS)) {
+      const linha = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'agendamentosSemanais'").get();
+      if (!linha || linha.valor !== "true") {
+        gravar.run("agendamentosSemanais", JSON.stringify(true));
+        console.log("Seed: agendamentos semanais ativados.");
+      }
+      gravar.run(MARCA_AGENDAMENTOS_SEMANAIS, JSON.stringify(utcSqlite()));
+    }
+    db.exec("COMMIT");
+  } catch (erro) {
+    db.exec("ROLLBACK");
+    throw erro;
+  }
+}
+
 function popularBanco() {
   popularSalas();
   popularAdmin();
   ativarDesligamentoDiarioPadrao();
+  ativarAgendamentosSemanaisPadrao();
 }
 
-module.exports = { popularBanco, ativarDesligamentoDiarioPadrao };
+module.exports = { popularBanco, ativarDesligamentoDiarioPadrao, ativarAgendamentosSemanaisPadrao };

@@ -11,7 +11,7 @@ const agendamentos = require("../src/services/agendamentosService");
 const salasService = require("../src/services/salasService");
 const configuracoesService = require("../src/services/configuracoesService");
 const { executarLimpezaRetencao } = require("../src/services/retencaoService");
-const { ativarDesligamentoDiarioPadrao } = require("../src/db/seed");
+const { ativarDesligamentoDiarioPadrao, ativarAgendamentosSemanaisPadrao } = require("../src/db/seed");
 
 const SUPERADMIN = { id: 1, nivel: 3, usuario: "superadmin" };
 
@@ -31,10 +31,16 @@ function superadminId() {
   return db.prepare("SELECT id FROM usuarios WHERE nivel = 3").get().id;
 }
 
+test("weekly schedules default to enabled without a stored setting", () => {
+  assert.equal(db.prepare("SELECT valor FROM configuracoes WHERE chave = 'agendamentosSemanais'").get(), undefined);
+  assert.equal(configuracoesService.obter().agendamentosSemanais, true);
+});
+
 test("weekly schedules are refused while disabled and accepted once the administration enables them", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: local("2026-12-07", "08:00") });
   sala("W-1");
   const base = { sala: "W-1", usuarioId: superadminId(), data: "2026-12-07", horaInicio: "08:00", horaFim: "10:00", temperatura: 24 };
+  semanais(false);
   assert.equal(configuracoesService.obter().agendamentosSemanais, false);
   assert.throws(() => agendamentos.criar({ ...base, diasSemana: [1, 3] }), /semanais estão desativados/);
   semanais(true);
@@ -117,6 +123,26 @@ test("the options endpoint tells administrators whether weekly schedules are ena
   } finally {
     await new Promise((r) => server.close(r));
   }
+});
+
+test("the weekly schedule migration skips tests unless forced and respects a later opt-out", () => {
+  semanais(false);
+  ativarAgendamentosSemanaisPadrao();
+  assert.equal(configuracoesService.obter().agendamentosSemanais, false);
+
+  ativarAgendamentosSemanaisPadrao({ forcar: true });
+  assert.equal(configuracoesService.obter().agendamentosSemanais, true);
+  assert.equal(configuracoesService.obter()._agendamentosSemanaisPadrao, undefined);
+
+  semanais(false);
+  ativarAgendamentosSemanaisPadrao({ forcar: true });
+  assert.equal(configuracoesService.obter().agendamentosSemanais, false);
+});
+
+test("the weekly schedule migration writes the default when no setting is stored", () => {
+  db.prepare("DELETE FROM configuracoes WHERE chave IN ('agendamentosSemanais', '_agendamentosSemanaisPadrao')").run();
+  ativarAgendamentosSemanaisPadrao({ forcar: true });
+  assert.equal(db.prepare("SELECT valor FROM configuracoes WHERE chave = 'agendamentosSemanais'").get().valor, "true");
 });
 
 test("the 23:00 daily shutdown is switched on once, keeping an enabled configuration and later choices", () => {
