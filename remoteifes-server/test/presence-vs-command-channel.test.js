@@ -171,4 +171,19 @@ test("the room status says whether the room has an IR protocol for the controlle
   assert.equal(status("PC-PROTO").protocoloCadastrado, true);
   db.prepare("UPDATE salas SET irProtocolo = NULL WHERE sala = 'PC-PROTO'").run();
   assert.equal(status("PC-PROTO").protocoloCadastrado, false);
+  db.prepare("UPDATE salas SET irProtocolo = 999 WHERE sala = 'PC-PROTO'").run();
+  assert.equal(status("PC-PROTO").protocoloCadastrado, false, "a legacy id the IRac cannot transmit counts as not configured");
+});
+
+test("changing the room's IR protocol pushes the new status to open panels", () => {
+  sala("PC-PROTO2", "AA:BB:CC:00:0F:02");
+  const avisos = [];
+  const ouvir = (e) => avisos.push(e.sala);
+  salasService.eventos.on("mudanca-sala", ouvir);
+  try {
+    salasService.definirProtocoloIR("PC-PROTO2", null);
+  } finally {
+    salasService.eventos.off("mudanca-sala", ouvir);
+  }
+  assert.deepEqual(avisos, ["PC-PROTO2"]);
 });

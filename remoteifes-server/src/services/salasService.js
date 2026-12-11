@@ -502,7 +502,7 @@ function statusCompleto(sala, requisitante, contexto = null) {
     acessoRestrito: !!salaRow.acessoRestrito,
     podeControlarEsta: usuarioPodeControlarSala(requisitante, sala, contexto),
     canalComandos: require("./deviceHub").canalDeComandos(salaRow.sala),
-    protocoloCadastrado: Number.isInteger(salaRow.irProtocolo),
+    protocoloCadastrado: require("./protocolosIrService").protocoloNativoSuportado(salaRow.irProtocolo),
     dispositivoConfirmou: require("./deviceHub").estadoConfirmado(salaRow),
     bloqueio: bloqueio
       ? {
@@ -768,6 +768,7 @@ function definirProtocoloIR(sala, protocolo, protocoloRegistroId = null) {
   const atualizada = buscar(sala);
   enviarEstadoIRParaDispositivo(atualizada);
   enviarFailsafeIRParaDispositivo(atualizada);
+  eventos.emit("mudanca-sala", { sala });
   return atualizada;
 }
 
