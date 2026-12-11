@@ -516,7 +516,7 @@ void loop() {
   unsigned long agora = millis();
   if (aht10MedicaoPendente && aht10MedicaoPronta(agora, aht10MedicaoDisparadaEm, aht10EsperaAtualMs)) {
     concluirMedicaoAht10();
-  } else if (agora - lastSensorRead >= SENSOR_READ_INTERVAL) {
+  } else if (!aht10MedicaoPendente && agora - lastSensorRead >= SENSOR_READ_INTERVAL) {
     lastSensorRead = agora;
     atualizarLeituraSensores();
   }

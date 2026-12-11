@@ -173,6 +173,10 @@ const Esp32Admin = (() => {
     return `gravado · ${f.pulsos} pulsos${f.protocolRecordId ? ` · protocolo #${f.protocolRecordId}` : ""}${travado}`;
   }
 
+  function rotuloSensor(sensor) {
+    return { aht10: "AHT10 (I2C)", dht11: "DHT11", nenhum: "nenhum respondendo" }[sensor] || "—";
+  }
+
   function renderDispositivo(d) {
     const dispositivo = d.dispositivo || {};
     const conectado = !!dispositivo.conectado;
@@ -200,6 +204,7 @@ const Esp32Admin = (() => {
       <div class="esp32-metric-grid">
         <div class="esp32-metric"><div class="esp32-metric-label">Temperatura</div><div class="esp32-metric-value">${formatarNumero(telemetria.temp, 1, "°C")}</div></div>
         <div class="esp32-metric"><div class="esp32-metric-label">Umidade</div><div class="esp32-metric-value">${formatarNumero(telemetria.hum, 0, "%")}</div></div>
+        <div class="esp32-metric"><div class="esp32-metric-label">Sensor ambiente</div><div class="esp32-metric-value">${escapeHtml(rotuloSensor(telemetria.sensor || d.sensor))}</div></div>
         <div class="esp32-metric"><div class="esp32-metric-label">Sinal Wi-Fi</div><div class="esp32-metric-value">${dispositivo.wifiRssi != null ? `${dispositivo.wifiRssi} dBm` : "—"}</div></div>
         <div class="esp32-metric"><div class="esp32-metric-label">Protocolo IR</div><div class="esp32-metric-value">${Number.isInteger(d.irProtocolo) ? `${d.irProtocolo}${d.irProtocoloRegistroId ? ` · biblioteca #${d.irProtocoloRegistroId}` : ""}` : "não definido"}</div></div>
         <div class="esp32-metric esp32-metric-texto"><div class="esp32-metric-label">Failsafe OFF na NVS</div><div class="esp32-metric-value">${escapeHtml(renderFailsafe(dispositivo))}</div></div>

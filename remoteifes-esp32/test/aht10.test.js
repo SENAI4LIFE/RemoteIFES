@@ -70,8 +70,8 @@ test("the firmware uses the AHT10 when it answers and otherwise keeps the DHT11"
   const loop = funcao(fonte, "void loop\\(\\)");
   assert.match(
     loop,
-    /\n  unsigned long agora = millis\(\);\n  if \(aht10MedicaoPendente && aht10MedicaoPronta\(agora, aht10MedicaoDisparadaEm, aht10EsperaAtualMs\)\) \{\n    concluirMedicaoAht10\(\);\n  \} else if \(agora - lastSensorRead >= SENSOR_READ_INTERVAL\) \{\n    lastSensorRead = agora;\n    atualizarLeituraSensores\(\);\n  \}\n/,
-    "a pending sample is read before a new trigger, never in the pass that triggered it, with the clock taken at the start of the pass",
+    /\n  unsigned long agora = millis\(\);\n  if \(aht10MedicaoPendente && aht10MedicaoPronta\(agora, aht10MedicaoDisparadaEm, aht10EsperaAtualMs\)\) \{\n    concluirMedicaoAht10\(\);\n  \} else if \(!aht10MedicaoPendente && agora - lastSensorRead >= SENSOR_READ_INTERVAL\) \{\n    lastSensorRead = agora;\n    atualizarLeituraSensores\(\);\n  \}\n/,
+    "a pending sample is read before a new trigger, never in the pass that triggered it, with the clock taken at the start of the pass, and a late loop never retriggers over a pending sample",
   );
   assert.match(ler, /aht10MedicaoDisparadaEm = millis\(\);/, "the trigger time is taken after the pass clock, so the same pass never sees 80 ms");
   assert.equal((fonte.match(/concluirMedicaoAht10\(\);/g) || []).length, 2, "declared once and called only from the loop");

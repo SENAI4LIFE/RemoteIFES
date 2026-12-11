@@ -107,6 +107,17 @@ test("a board that reports no sensor clears the stale humidity; a firmware that 
   assert.equal(salasService.statusCompleto("AS-3", USUARIO).umidade, null);
   salasService.marcarOnline("AS-3", { umidade: 48, sensor: "bogus" }, "AA:BB:CC:A5:00:03", null);
   assert.deepEqual(linha("AS-3"), { temperatura: 24.5, umidade: 48, sensor: "nenhum" }, "an unknown sensor name is ignored");
+  salasService.marcarOnline("AS-3", { umidade: 47, sensor: "nenhum" }, "AA:BB:CC:A5:00:03", null);
+  assert.equal(linha("AS-3").umidade, null, "humidity reported together with no sensor is not trusted");
+});
+
+test("registering another board for the room drops the previous board's humidity and sensor", () => {
+  sala("AS-5", "AA:BB:CC:A5:00:05");
+  salasService.marcarOnline("AS-5", { umidade: 52, sensor: "aht10" }, "AA:BB:CC:A5:00:05", null);
+  salasService.cadastrarMac("AS-5", "AA:BB:CC:A5:00:05");
+  assert.deepEqual(linha("AS-5"), { temperatura: 24, umidade: 52, sensor: "aht10" }, "the same MAC keeps the readings");
+  salasService.cadastrarMac("AS-5", "AA:BB:CC:A5:00:55");
+  assert.deepEqual(linha("AS-5"), { temperatura: 24, umidade: null, sensor: null });
 });
 
 test("socket telemetry carries humidity and sensor to the room and to the technical view", async () => {

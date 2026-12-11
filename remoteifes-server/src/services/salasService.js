@@ -127,8 +127,8 @@ function marcarOnline(sala, estadoReportado = {}, mac = null, ip = null, opcoes 
   }
 
   const temTemperatura = Object.prototype.hasOwnProperty.call(estadoReportado, "temperatura");
-  const temUmidade = Object.prototype.hasOwnProperty.call(estadoReportado, "umidade");
   const sensor = SENSORES_AMBIENTE.has(estadoReportado.sensor) ? estadoReportado.sensor : null;
+  const temUmidade = Object.prototype.hasOwnProperty.call(estadoReportado, "umidade") && sensor !== "nenhum";
 
   // Firmware from 4.7.0 names its sensor: a board that reports a sensor but no humidity has no
   // humidity reading, so the stored one is cleared instead of being shown stale. Older firmware
@@ -173,7 +173,15 @@ function cadastrarMac(sala, mac) {
     if (emUso) throw new Error(`este MAC já está cadastrado para a sala ${emUso.sala}`);
   }
 
-  db.prepare(`UPDATE salas SET mac = ?, atualizadoEm = datetime('now') WHERE sala = ?`).run(macLimpo, sala);
+  // Another board means another sensor: the previous board's humidity and sensor are dropped.
+  const trocouPlaca = (salaRow.mac || null) !== macLimpo;
+  db.prepare(`
+    UPDATE salas SET mac = ?,
+      umidade = CASE WHEN ? THEN NULL ELSE umidade END,
+      sensor = CASE WHEN ? THEN NULL ELSE sensor END,
+      atualizadoEm = datetime('now')
+    WHERE sala = ?
+  `).run(macLimpo, trocouPlaca ? 1 : 0, trocouPlaca ? 1 : 0, sala);
   const deviceHub = require("./deviceHub");
   deviceHub.desconectarSala(sala);
   logger.info("sala-mac-cadastrado", { sala, mac: macLimpo });
