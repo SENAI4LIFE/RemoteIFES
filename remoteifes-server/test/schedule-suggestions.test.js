@@ -303,6 +303,18 @@ test("warns when the active schedule limit is reached", (t) => {
   assert.throws(() => agendamentos.criar({ ...sugestao, data: HOJE, usuarioId: ADMIN.id }), /limite de 5/);
 });
 
+test("reactivation respects the per-user active schedule limit", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: AGORA });
+  const pausado = registrar({ data: "2026-12-30", horaInicio: "14:00", horaFim: "15:00" }).lastInsertRowid;
+  for (let i = 0; i < 5; i++) registrar({ ativo: 1, data: "2026-12-30", horaInicio: `0${i}:00`, horaFim: `0${i}:30` });
+  assert.throws(() => agendamentos.alternar(pausado, true, ADMIN), /limite de 5 agendamentos ativos/);
+  assert.equal(agendamentos.buscarPorId(pausado).ativo, 0);
+  const ativo = db.prepare("SELECT id FROM agendamentos WHERE ativo = 1 LIMIT 1").get().id;
+  assert.equal(agendamentos.alternar(ativo, true, ADMIN).ativo, 1, "an already active schedule stays active");
+  agendamentos.alternar(ativo, false, ADMIN);
+  assert.equal(agendamentos.alternar(pausado, true, ADMIN).ativo, 1, "below the limit it is reactivated");
+});
+
 test("keeps up to 200 recent rows for existing rooms and respects retention", () => {
   registrar({ data: "2026-08-03", sala: "R-1" });
   registrar({ data: "2026-08-03", sala: "R-2", diasSemanais: "1" });

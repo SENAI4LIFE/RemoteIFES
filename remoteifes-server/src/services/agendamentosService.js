@@ -269,6 +269,11 @@ function alternar(id, ativo, requisitante) {
   if (ag.usuarioId !== requisitante.id && !requisitante.isAdmin) {
     throw new Error("apenas o autor ou um administrador pode alterar este agendamento");
   }
+  if (ativo && !ag.ativo) {
+    // Reactivating counts against the owner's cap like a new booking (the row itself is not yet active).
+    const erroLimite = erroLimiteAtivos(ag.usuarioId);
+    if (erroLimite) throw new Error(erroLimite);
+  }
   if (ativo) validarConflito(ag.sala, ag, ag.id);
   db.prepare("UPDATE agendamentos SET ativo = ? WHERE id = ?").run(ativo ? 1 : 0, id);
   return buscarPorId(id);
