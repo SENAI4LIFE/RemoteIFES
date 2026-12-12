@@ -43,12 +43,28 @@ function tokenDe(role) {
   return t;
 }
 
-async function injetarSessao(context, role) {
+async function injetarToken(context, token) {
   await context.addInitScript((token) => {
     try {
       window.localStorage.setItem("remoteifes_token", token);
     } catch (e) {}
-  }, tokenDe(role));
+  }, token);
+}
+
+async function injetarSessao(context, role) {
+  await injetarToken(context, tokenDe(role));
+}
+
+async function sessaoIsolada(context, role) {
+  const u = USERS[role];
+  if (!u) throw new Error(`unknown role: ${role}`);
+  const resp = await context.request.post(`${API_URL}/login`, {
+    data: { usuario: u.usuario, senha: u.senha },
+  });
+  if (!resp.ok()) throw new Error(`login of "${role}" failed (HTTP ${resp.status()})`);
+  const { token } = await resp.json();
+  if (!token) throw new Error(`login of "${role}" returned no token`);
+  await injetarToken(context, token);
 }
 
 const test = base.test.extend({
@@ -166,6 +182,7 @@ module.exports = {
   lerTokens,
   tokenDe,
   injetarSessao,
+  sessaoIsolada,
   semRolagemHorizontal,
   irParaSala,
   publicarApkFixture,

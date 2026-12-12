@@ -3,6 +3,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const http = require("http");
+const { AsyncLocalStorage } = require("node:async_hooks");
 
 const RAIZ_SERVIDOR = path.join(__dirname, "..", "..", "remoteifes-server");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "remoteifes-e2e-"));
@@ -30,6 +31,7 @@ const otaService = require(path.join(RAIZ_SERVIDOR, "src", "services", "otaServi
 const protocolosIrService = require(path.join(RAIZ_SERVIDOR, "src", "services", "protocolosIrService"));
 const configuracoesService = require(path.join(RAIZ_SERVIDOR, "src", "services", "configuracoesService"));
 const monitoramentoService = require(path.join(RAIZ_SERVIDOR, "src", "services", "monitoramentoService"));
+const recomendacoesService = require(path.join(RAIZ_SERVIDOR, "src", "services", "recomendacoesAgendamentoService"));
 const { dataAtualBrasiliaISO, deslocarDataISO } = require(path.join(RAIZ_SERVIDOR, "src", "utils", "tempo"));
 
 const { iniciarFakeEsp32 } = require("./fake-esp32");
@@ -88,7 +90,12 @@ try {
   notificacoesService.criarEspOffline("A-201a", "Sala de Reunião E2E");
 } catch (e) {}
 
-const server = http.createServer(app);
+const relogioSugestoes = new AsyncLocalStorage();
+const server = http.createServer((req, res) => {
+  const instante = Date.parse(req.headers["x-e2e-relogio-sugestoes"]);
+  if (Number.isNaN(instante)) return app(req, res);
+  relogioSugestoes.run(new Date(instante), () => app(req, res));
+});
 statusHub.iniciar(server);
 deviceHub.iniciar(server);
 
@@ -155,9 +162,19 @@ app.post("/__e2e/auto-ligar/:valor", (req, res) => {
   res.json({ ok: true, autoLigar: configuracoesService.obter().autoLigar });
 });
 
+// Keep the last same-day window available even if the suite starts at 23:59.
+// Only requests from the test that supplies the clock use it.
+const recomendar = recomendacoesService.recomendar;
+recomendacoesService.recomendar = (usuarioId, agora, data) => recomendar(usuarioId, relogioSugestoes.getStore() ?? agora, data);
+
+app.get("/__e2e/agendamentos-relogio", (req, res) => {
+  const hoje = dataAtualBrasiliaISO();
+  res.json({ hoje, instante: new Date(`${hoje}T23:58:00-03:00`) });
+});
+
 app.post("/__e2e/agendamentos-historico", (req, res) => {
   const { id } = usuariosService.buscarPorUsuario("e2e_admin");
-  const hoje = dataAtualBrasiliaISO();
+  const hoje = dataAtualBrasiliaISO(relogioSugestoes.getStore());
   const dia = new Date(`${hoje}T12:00:00Z`).getUTCDay();
   const segunda = deslocarDataISO(hoje, -((dia + 6) % 7));
   const inserir = db.prepare(`
