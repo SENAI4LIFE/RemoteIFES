@@ -393,7 +393,7 @@ As tabelas de histórico têm índices por data e hora, então a limpeza e as co
 
 O servidor foi pensado para rodar por anos em hardware classe **Raspberry Pi 3** (1 GB de RAM, quatro núcleos ARM, cartão SD). O que poderia crescer sem limite está contido:
 
-- **Banco e agendador**: retenção por tempo e índices por data (acima); o agendador só carrega os agendamentos **do dia** (e, ao voltar de uma parada, os desligamentos pendentes de ontem), e o teto por usuário (`AGENDAMENTOS_MAX_ATIVOS_POR_USUARIO`) conta todos os agendamentos marcados como ativos, inclusive os futuros, e vale tanto ao criar quanto ao reativar um agendamento.
+- **Banco e agendador**: retenção por tempo e índices por data (acima); o agendador só carrega os agendamentos **do dia** (e os desligamentos de ontem que ficaram pendentes por o servidor estar parado no horário de fim), e o teto por usuário (`AGENDAMENTOS_MAX_ATIVOS_POR_USUARIO`) conta todos os agendamentos marcados como ativos, inclusive os futuros, e vale tanto ao criar quanto ao reativar um agendamento.
 - **Notificações de ESP32 offline**: suprimidas se a mesma sala já tem uma não lida na última hora.
 - **OTA**: estados terminais saem de `estados-ota.json` depois de 7 dias, e só uma imagem `.bin` fica publicada.
 - **Backups**: rotação por contagem (`BACKUP_RETENCAO`, 14; pré-restaurações, 5); temporários órfãos são varridos em 10 minutos.

@@ -289,7 +289,8 @@ const Schedule = {
       `;
       if (podeGerenciar) {
         li.querySelector(".agenda-toggle").addEventListener("click", async () => {
-          await Api.alternarAgendamento(a.id, !a.ativo);
+          const resp = await Api.alternarAgendamento(a.id, !a.ativo);
+          if (!resp || resp.ok !== true) Toast.erro((resp && resp.erro) || "não foi possível alterar o agendamento");
           await Promise.all([this.carregarAgendamentos(), this.carregarSugestoes()]);
         });
         li.querySelector(".agenda-remover").addEventListener("click", async () => {
@@ -326,13 +327,15 @@ document.querySelectorAll('input[name="agendaModo"]').forEach((radio) => {
 
 // The Agenda can stay open across midnight (and across New Year's Eve): renew the bounds before the
 // picker opens, and move a selection that became past to today.
-agendaDataInput.addEventListener("focus", () => {
+function renovarLimitesAoAbrirCalendario() {
   atualizarLimitesDataAgenda();
   if (agendaDataInput.value && agendaDataInput.value < agendaDataInput.min) {
     agendaDataInput.value = agendaDataInput.min;
     Schedule.carregarSugestoes();
   }
-});
+}
+agendaDataInput.addEventListener("focus", renovarLimitesAoAbrirCalendario);
+agendaDataInput.addEventListener("pointerdown", renovarLimitesAoAbrirCalendario);
 
 agendaDataInput.addEventListener("change", () => {
   atualizarLimitesDataAgenda();

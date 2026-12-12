@@ -173,8 +173,7 @@ function descreverHorarioAgendado(ag, diasPropostos = null) {
 
 function agendamentosConflitam(novoAg, existente, semanais) {
   // Paused weekly schedules never run, so they do not block one-off bookings; on reactivation the
-  // one-off booking wins over the weekly occurrence it overlaps (see agendamentoOcorreHoje). A weekly
-  // booking is always checked against other weekly ones, so two overlapping ones never become active.
+  // one-off booking wins over the weekly occurrence it overlaps (see agendamentoOcorreHoje).
   return novoAg.horaInicio < existente.horaFim && novoAg.horaFim > existente.horaInicio
     && (semanais || !diasDoAgendamento(existente).length) && compartilhamDia(novoAg, existente);
 }
@@ -186,9 +185,16 @@ function validarConflito(sala, novoAg, ignorarId = null) {
     ORDER BY id
   `).iterate(...(ignorarId ? [sala, ignorarId] : [sala]), novoAg.horaFim, novoAg.horaInicio);
 
-  const semanais = diasDoAgendamento(novoAg).length > 0 || semanaisAtivos();
+  // While weekly schedules are paused, a weekly one being reactivated is still checked against the
+  // other weekly ones (they would both run once the option returns), but one-off bookings keep their
+  // priority over it instead of blocking it.
+  const semanais = semanaisAtivos();
+  const pausadoSemanal = !semanais && diasDoAgendamento(novoAg).length > 0;
   for (const ag of existentes) {
-    if (agendamentosConflitam(novoAg, ag, semanais)) {
+    const conflita = pausadoSemanal
+      ? diasDoAgendamento(ag).length > 0 && agendamentosConflitam(novoAg, ag, true)
+      : agendamentosConflitam(novoAg, ag, semanais);
+    if (conflita) {
       throw new Error(`conflito com outro agendamento já existente nesta sala ${descreverHorarioAgendado(ag)}`);
     }
   }
@@ -340,8 +346,11 @@ function listarAtivosParaAgendador(dataISO = dataAtualBrasiliaISO()) {
     WHERE a.ativo = 1 AND ${FILTRO_DATA}
     ORDER BY a.horaInicio, a.id
   `).all(dataISO, dataISO);
-  const cfg = require("./configuracoesService").obter();
-  return linhas.filter((a) => agendamentoOcorreHoje(a, dataISO, cfg));
+  let cfg = null;
+  return linhas.filter((a) => {
+    if (diasDoAgendamento(a).length) cfg ??= require("./configuracoesService").obter();
+    return agendamentoOcorreHoje(a, dataISO, cfg);
+  });
 }
 
 module.exports = {

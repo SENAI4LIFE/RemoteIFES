@@ -203,9 +203,11 @@ test("reactivating a weekly schedule is refused when it overlaps another active 
   agendamentos.alternar(semConflito.id, false, admin);
 
   semanais(false);
+  const avulsoAtivo = agendamentos.criar({ ...base, data: "2026-12-28", horaInicio: "14:30", horaFim: "15:30" });
   assert.throws(() => agendamentos.alternar(pausado.id, true, admin), /conflito/);
   assert.equal(agendamentos.buscarPorId(pausado.id).ativo, 0);
-  assert.equal(agendamentos.alternar(semConflito.id, true, admin).ativo, 1);
+  assert.equal(agendamentos.alternar(semConflito.id, true, admin).ativo, 1, "an active one-off keeps its priority instead of blocking the paused weekly one");
+  assert.equal(agendamentos.buscarPorId(avulsoAtivo.id).ativo, 1);
   assert.equal(agendamentos.alternar(avulso.id, true, admin).ativo, 1, "a paused weekly option still lets one-off bookings win their slot");
   assert.equal(agendamentos.buscarPorId(ativo.id).ativo, 1);
 });
