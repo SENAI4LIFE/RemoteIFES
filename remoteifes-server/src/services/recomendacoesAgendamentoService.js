@@ -86,8 +86,15 @@ function selecionarSemanal(historico, usuarioId, data) {
     .map((dias) => [...dias].filter(([, padrao]) => padrao.semanas.size >= 3))
     .filter((dias) => dias.length);
   if (!padroes.length) return null;
-  const salas = [...new Set(padroes.map((dias) => dias[0][1].recente.sala))];
-  const ativos = ativosPorSala(salas, "(a.data >= ? OR (a.diasSemanais IS NOT NULL AND a.diasSemanais != ''))", [data]);
+  const recentes = padroes.map((dias) => dias[0][1].recente);
+  const salas = [...new Set(recentes.map(({ sala }) => sala))];
+  // Only bookings overlapping some pattern's hours can conflict with it or already cover it, so a busy
+  // room's whole future calendar is never loaded.
+  const inicio = recentes.reduce((menor, { horaInicio }) => (horaInicio < menor ? horaInicio : menor), "24:00");
+  const fim = recentes.reduce((maior, { horaFim }) => (horaFim > maior ? horaFim : maior), "00:00");
+  const ativos = ativosPorSala(salas,
+    "(a.data >= ? OR (a.diasSemanais IS NOT NULL AND a.diasSemanais != '')) AND a.horaInicio < ? AND a.horaFim > ?",
+    [data, fim, inicio]);
   const diaInicio = agendamentos.diaDaSemana(data);
   let melhor = null;
   for (const padrao of padroes) {

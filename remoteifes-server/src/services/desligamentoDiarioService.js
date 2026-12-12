@@ -84,7 +84,8 @@ function janelaLigarPermitida(cfg, inicio, fim) {
 
 function erroJanelaLigar(sala, inicio, fim, cfg = configuracao()) {
   if (!emVigor(cfg) || !salaNoEscopo(cfg, sala) || janelaLigarPermitida(cfg, inicio, fim)) return null;
-  return `o desligamento diário das ${cfg.hora} tem prioridade: o período em que o ar-condicionado fica ligado deve terminar até ${cfg.hora}`;
+  const regra = cfg.hora >= CORTE_NOTURNO_DESDE ? `deve terminar até ${cfg.hora}` : `não pode atravessar ${cfg.hora}`;
+  return `o desligamento diário das ${cfg.hora} tem prioridade: o período em que o ar-condicionado fica ligado ${regra}`;
 }
 
 /**

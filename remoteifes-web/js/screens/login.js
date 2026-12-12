@@ -207,6 +207,7 @@ function realizarLogout({ manterTela = false } = {}) {
   Relatos.aoDeslogar();
   RTStatus.desconectar();
   if (typeof RoleDocumentation !== "undefined") RoleDocumentation.limpar();
+  if (typeof Schedule !== "undefined") Schedule.limpar();
   if (typeof ServerStatus !== "undefined") ServerStatus.reconectarComTokenAtual();
   state.usuario = null;
   state.nome = null;

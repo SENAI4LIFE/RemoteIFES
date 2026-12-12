@@ -7,6 +7,7 @@
     "Use uma sugestão para preencher o formulário ou agende com um toque quando o horário estiver disponível.",
     "A escolha dos dias da semana aparece por padrão na Agenda para criar agendamentos que se repetem.",
     "Com os agendamentos semanais ativados, a Agenda sugere repetir toda semana um horário que você reservou no mesmo dia da semana em pelo menos três semanas.",
-    "A Agenda permite marcar reservas de hoje até 31 de dezembro do ano atual."
+    "A Agenda permite marcar reservas de hoje até 31 de dezembro do ano atual.",
+    "Ao atualizar o servidor, os agendamentos semanais são ativados uma única vez e os semanais ativos voltam a ser executados; se a administração desativá-los depois, a escolha é mantida."
   ]
 }

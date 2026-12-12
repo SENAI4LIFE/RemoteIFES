@@ -127,12 +127,17 @@ function salasComAgendamentoAtivo() {
     FROM agendamentos a
     JOIN usuarios u ON u.id = a.usuarioId
     WHERE a.ativo = 1 AND ${FILTRO_DATA} AND a.horaInicio <= ? AND a.horaFim > ?
-    ORDER BY a.id
   `).all(hoje, hoje, hora, hora);
+  // Sorting the few matching rows here keeps the lowest id per room; ORDER BY in SQL would make
+  // SQLite walk the whole table by rowid instead of using the date indexes.
+  reservas.sort((a, b) => a.id - b.id);
+  // Settings only matter for weekly rows: read them once, and only if one is found.
+  let cfg = null;
   const resultado = {};
   for (const ag of reservas) {
     if (Object.hasOwn(resultado, ag.sala)) continue;
-    if (!agendamentoOcorreHoje(ag, hoje)) continue;
+    if (diasDoAgendamento(ag).length) cfg ??= require("./configuracoesService").obter();
+    if (!agendamentoOcorreHoje(ag, hoje, cfg)) continue;
     resultado[ag.sala] = {
       agendamentoId: ag.id,
       usuarioId: ag.usuarioId,
@@ -168,7 +173,8 @@ function descreverHorarioAgendado(ag, diasPropostos = null) {
 
 function agendamentosConflitam(novoAg, existente, semanais) {
   // Paused weekly schedules never run, so they do not block one-off bookings; on reactivation the
-  // one-off booking wins over the weekly occurrence it overlaps (see agendamentoOcorreHoje).
+  // one-off booking wins over the weekly occurrence it overlaps (see agendamentoOcorreHoje). A weekly
+  // booking is always checked against other weekly ones, so two overlapping ones never become active.
   return novoAg.horaInicio < existente.horaFim && novoAg.horaFim > existente.horaInicio
     && (semanais || !diasDoAgendamento(existente).length) && compartilhamDia(novoAg, existente);
 }
@@ -180,7 +186,7 @@ function validarConflito(sala, novoAg, ignorarId = null) {
     ORDER BY id
   `).iterate(...(ignorarId ? [sala, ignorarId] : [sala]), novoAg.horaFim, novoAg.horaInicio);
 
-  const semanais = semanaisAtivos();
+  const semanais = diasDoAgendamento(novoAg).length > 0 || semanaisAtivos();
   for (const ag of existentes) {
     if (agendamentosConflitam(novoAg, ag, semanais)) {
       throw new Error(`conflito com outro agendamento já existente nesta sala ${descreverHorarioAgendado(ag)}`);
@@ -322,13 +328,15 @@ function listarDesligamentosPendentesDeOntem(dataISO = dataAtualBrasiliaISO()) {
 }
 
 function listarAtivosParaAgendador(dataISO = dataAtualBrasiliaISO()) {
-  return db.prepare(`
+  const linhas = db.prepare(`
     SELECT a.*, u.usuario AS usuarioLogin
     FROM agendamentos a
     JOIN usuarios u ON u.id = a.usuarioId
     WHERE a.ativo = 1 AND ${FILTRO_DATA}
     ORDER BY a.horaInicio, a.id
-  `).all(dataISO, dataISO).filter((a) => agendamentoOcorreHoje(a, dataISO));
+  `).all(dataISO, dataISO);
+  const cfg = require("./configuracoesService").obter();
+  return linhas.filter((a) => agendamentoOcorreHoje(a, dataISO, cfg));
 }
 
 module.exports = {

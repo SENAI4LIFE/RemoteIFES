@@ -245,7 +245,7 @@ test("a schedule whose turn-on window reaches past the cutoff is refused; a rese
   configurar({ hora: "23:00", escopo: "todas", salas: [] });
   const superadmin = db.prepare("SELECT id FROM usuarios WHERE nivel = 3").get();
   const base = { sala: "DS-24", usuarioId: superadmin.id, data: "2026-09-13", temperatura: 24 };
-  assert.throws(() => agendamentos.criar({ ...base, horaInicio: "22:00", horaFim: "23:30" }), /desligamento diário das 23:00 tem prioridade/);
+  assert.throws(() => agendamentos.criar({ ...base, horaInicio: "22:00", horaFim: "23:30" }), /desligamento diário das 23:00 tem prioridade: o período em que o ar-condicionado fica ligado deve terminar até 23:00/);
   assert.throws(() => agendamentos.criar({ ...base, horaInicio: "23:10", horaFim: "23:50" }), /tem prioridade/);
   assert.throws(() => agendamentos.criar({ ...base, horaInicio: "20:00", horaFim: "23:59", modo: "ligar_intervalo", ligarInicio: "22:30", ligarFim: "23:30" }), /tem prioridade/);
   const intervalo = agendamentos.criar({ ...base, horaInicio: "20:00", horaFim: "23:59", modo: "ligar_intervalo", ligarInicio: "21:00", ligarFim: "23:00" });
@@ -253,7 +253,7 @@ test("a schedule whose turn-on window reaches past the cutoff is refused; a rese
   assert.ok(intervalo.id && reserva.id);
 
   configurar({ hora: "02:00", escopo: "todas", salas: [] });
-  assert.throws(() => agendamentos.criar({ ...base, horaInicio: "01:00", horaFim: "03:00" }), /desligamento diário das 02:00/);
+  assert.throws(() => agendamentos.criar({ ...base, horaInicio: "01:00", horaFim: "03:00" }), /desligamento diário das 02:00 tem prioridade: o período em que o ar-condicionado fica ligado não pode atravessar 02:00/);
   assert.ok(agendamentos.criar({ ...base, horaInicio: "09:00", horaFim: "12:00" }).id, "a morning cutoff only forbids windows that contain it");
   configurar({ ativo: false, salas: [] });
   db.prepare("DELETE FROM agendamentos WHERE sala = 'DS-24'").run();

@@ -187,3 +187,25 @@ test("paused weekly schedules do not block one-off bookings, and on reactivation
   assert.equal(salasService.agendamentoOcorreHoje(linhaSemanal, "2026-12-21", cfg), true, "and runs again the next week");
   assert.deepEqual(agendamentos.listarAtivosParaAgendador("2026-12-14").filter((a) => a.sala === "W-PAUSA").map((a) => a.id), [avulso.id]);
 });
+
+test("reactivating a weekly schedule is refused when it overlaps another active weekly one, even while weekly schedules are paused", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: local("2026-12-14", "07:00") });
+  sala("W-REATIVA");
+  semanais(true);
+  const admin = { id: superadminId(), isAdmin: true };
+  const base = { sala: "W-REATIVA", usuarioId: admin.id, data: "2026-12-14", horaInicio: "08:00", horaFim: "10:00", temperatura: 24 };
+  const pausado = agendamentos.criar({ ...base, diasSemana: [1, 3] });
+  agendamentos.alternar(pausado.id, false, admin);
+  const avulso = agendamentos.criar({ ...base, data: "2026-12-21", horaInicio: "10:00", horaFim: "12:00" });
+  agendamentos.alternar(avulso.id, false, admin);
+  const ativo = agendamentos.criar({ ...base, horaInicio: "09:00", horaFim: "11:00", diasSemana: [1] });
+  const semConflito = agendamentos.criar({ ...base, horaInicio: "14:00", horaFim: "15:00", diasSemana: [1] });
+  agendamentos.alternar(semConflito.id, false, admin);
+
+  semanais(false);
+  assert.throws(() => agendamentos.alternar(pausado.id, true, admin), /conflito/);
+  assert.equal(agendamentos.buscarPorId(pausado.id).ativo, 0);
+  assert.equal(agendamentos.alternar(semConflito.id, true, admin).ativo, 1);
+  assert.equal(agendamentos.alternar(avulso.id, true, admin).ativo, 1, "a paused weekly option still lets one-off bookings win their slot");
+  assert.equal(agendamentos.buscarPorId(ativo.id).ativo, 1);
+});

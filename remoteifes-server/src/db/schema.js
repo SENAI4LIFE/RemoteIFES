@@ -385,6 +385,7 @@ function criarIndices() {
     CREATE INDEX IF NOT EXISTS idx_agendamentos_usuario_recente ON agendamentos(usuarioId, criadoEm DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_agendamentos_sala_ativo_data ON agendamentos(sala, ativo, data);
     CREATE INDEX IF NOT EXISTS idx_agendamentos_data ON agendamentos(data);
+    CREATE INDEX IF NOT EXISTS idx_agendamentos_semanais_ativos ON agendamentos(data) WHERE ativo = 1 AND diasSemanais IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_esp_detectados_ultima ON esp_detectados(ultimaDeteccao);
     CREATE INDEX IF NOT EXISTS idx_auditoria_criado ON auditoria_eventos(criadoEm DESC);
     CREATE INDEX IF NOT EXISTS idx_auditoria_tipo_criado ON auditoria_eventos(tipo, criadoEm DESC);

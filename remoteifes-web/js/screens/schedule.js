@@ -37,6 +37,28 @@ let agendaLeiturasPendentes = 0;
 const agendaRemovidos = new Map();
 
 const Schedule = {
+  // On logout the next account must not see or submit what the previous one left in the form, and
+  // replies still in flight are discarded by bumping the read counters.
+  limpar() {
+    agendaLeituraSugestoes++;
+    agendaLeituraAtual++;
+    agendaSugestoes.classList.add("hidden");
+    agendaSugestoesList.replaceChildren();
+    document.getElementById("agendaList").replaceChildren();
+    agendaSalaSelect.replaceChildren();
+    agendaSalaSelect.removeAttribute("data-carregado");
+    agendaDataInput.value = "";
+    ["agendaHoraInicio", "agendaHoraFim", "agendaTemperatura", "agendaLigarInicio", "agendaLigarFim"].forEach((id) => {
+      const campo = document.getElementById(id);
+      campo.value = campo.defaultValue;
+    });
+    document.querySelectorAll('input[name="agendaModo"], input[name="agendaDia"]').forEach((caixa) => {
+      caixa.checked = caixa.defaultChecked;
+    });
+    const modo = document.querySelector('input[name="agendaModo"]:checked');
+    agendaIntervaloRow.classList.toggle("hidden", modo?.value !== "ligar_intervalo");
+  },
+
   async aoAbrir() {
     agendaLeituraSugestoes++;
     agendaSugestoes.classList.add("hidden");
@@ -109,12 +131,14 @@ const Schedule = {
       padrao_dia_semana: `Você costuma reservar ${DIAS_SUGESTAO[dia]}`,
       padrao_frequente: "Horário frequente no seu histórico",
     };
+    // A slot seen only once is history, not a habit.
+    const motivoDe = ({ origem, ocorrencias }) => (origem === "padrao_frequente" && ocorrencias < 2 ? "Horário do seu histórico" : motivos[origem]);
     for (const sugestao of sugestoes) {
       const { sala, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim, diasSemana = [] } = sugestao;
       const semanal = sugestao.origem === "semanal";
       const dados = { sala, data, horaInicio, horaFim, temperatura, modo, ligarInicio, ligarFim };
       let titulo = RoomsData.rotulo(sala);
-      let motivo = motivos[sugestao.origem];
+      let motivo = motivoDe(sugestao);
       if (semanal) {
         dados.data = sugestao.data;
         dados.diasSemana = diasSemana;
@@ -298,6 +322,16 @@ document.querySelectorAll('input[name="agendaModo"]').forEach((radio) => {
   radio.addEventListener("change", () => {
     agendaIntervaloRow.classList.toggle("hidden", radio.value !== "ligar_intervalo" || !radio.checked);
   });
+});
+
+// The Agenda can stay open across midnight (and across New Year's Eve): renew the bounds before the
+// picker opens, and move a selection that became past to today.
+agendaDataInput.addEventListener("focus", () => {
+  atualizarLimitesDataAgenda();
+  if (agendaDataInput.value && agendaDataInput.value < agendaDataInput.min) {
+    agendaDataInput.value = agendaDataInput.min;
+    Schedule.carregarSugestoes();
+  }
 });
 
 agendaDataInput.addEventListener("change", () => {

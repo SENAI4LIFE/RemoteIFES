@@ -491,21 +491,22 @@ function bloqueioAtivo(sala) {
     SELECT a.*, u.nome AS usuarioNome, u.usuario AS usuarioLogin
     FROM agendamentos a
     JOIN usuarios u ON u.id = a.usuarioId
-    WHERE a.sala = ? AND a.ativo = 1
-  `).all(sala);
+    WHERE a.sala = ? AND a.ativo = 1 AND (a.data = ? OR (a.diasSemanais IS NOT NULL AND a.data <= ?))
+      AND a.horaInicio <= ? AND a.horaFim > ?
+  `).all(sala, dataISO, dataISO, hora, hora);
 
+  let cfg = null;
   for (const ag of agendamentos) {
-    if (!agendamentoOcorreHoje(ag, dataISO)) continue;
-    if (hora >= ag.horaInicio && hora < ag.horaFim) {
-      return {
-        agendamentoId: ag.id,
-        usuarioId: ag.usuarioId,
-        usuarioNome: ag.usuarioNome,
-        usuarioLogin: ag.usuarioLogin,
-        horaInicio: ag.horaInicio,
-        horaFim: ag.horaFim,
-      };
-    }
+    if (diasDoAgendamento(ag).length) cfg ??= configuracoesService.obter();
+    if (!agendamentoOcorreHoje(ag, dataISO, cfg)) continue;
+    return {
+      agendamentoId: ag.id,
+      usuarioId: ag.usuarioId,
+      usuarioNome: ag.usuarioNome,
+      usuarioLogin: ag.usuarioLogin,
+      horaInicio: ag.horaInicio,
+      horaFim: ag.horaFim,
+    };
   }
   return null;
 }

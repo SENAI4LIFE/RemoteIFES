@@ -1,6 +1,6 @@
 # RemoteIFES
 
-Sistema de controle remoto de ar-condicionado para as salas do IFES: painel web acessível, agendamento diário, integração ESP32 por MAC ou credencial por dispositivo (com atualização de firmware por OTA), monitoramento operacional local e um servidor central em Node.js.
+Sistema de controle remoto de ar-condicionado para as salas do IFES: painel web acessível, agendamentos avulsos e semanais, integração ESP32 por MAC ou credencial por dispositivo (com atualização de firmware por OTA), monitoramento operacional local e um servidor central em Node.js.
 
 ![Node.js 22.22.2+](https://img.shields.io/badge/Node.js-22.22.2%2B-339933?logo=node.js)
 ![Express e SQLite](https://img.shields.io/badge/Express-SQLite-003B57?logo=sqlite)
@@ -270,7 +270,7 @@ Um administrador pode remover um proprietário a qualquer momento (o usuário pe
 
 Agendamentos podem ser criados de hoje até 31 de dezembro do ano atual, no fuso horário de Brasília (`America/Sao_Paulo`), independentemente do fuso configurado no servidor. Um agendamento vale só para a data escolhida ou, se dias da semana forem marcados, **se repete toda semana** nesses dias a partir dessa data até ser desativado ou removido. Os agendamentos semanais dependem da opção **Agendamentos semanais** em `Administração > Sistema > Configurações` (superadministrador, **ativada por padrão**; a primeira inicialização desta versão a ativa uma vez também onde estava desativada, e desativá-la depois é definitivo): desativada, novos agendamentos semanais são recusados e os existentes deixam de ser executados sem serem apagados nem bloquearem horários. Conflitos são verificados em todos os dias em que dois agendamentos da sala coincidem; um agendamento avulso criado enquanto os semanais estavam desativados prevalece, ao reativá-los, sobre a ocorrência semanal que ele sobrepõe naquele dia. Apenas administradores podem criar, listar e gerenciar agendamentos — usuários comuns não têm acesso a essa funcionalidade, nem na interface nem na API.
 
-No topo da Agenda, **Sugestões para você** usa somente o histórico do administrador conectado, dentro do prazo de retenção dos agendamentos avulsos e incluindo os semanais preservados. As sugestões avulsas valem para a data escolhida. Com os agendamentos semanais ativados, a Agenda também pode sugerir repetir uma reserva feita no mesmo horário, sala e dia da semana em pelo menos três semanas distintas, com início na data escolhida. O servidor verifica conflitos e respeita a prioridade do desligamento diário, sem mostrar dados de outros usuários. **Usar** preenche o formulário e **Agendar** confirma direto quando a sugestão está disponível. A API oferece essas sugestões em `GET /agendamentos/recomendacoes?data=AAAA-MM-DD` para o administrador autenticado. Se a data for omitida, usa a data de hoje em Brasília.
+No topo da Agenda, **Sugestões para você** usa somente o histórico do administrador conectado, dentro do prazo de retenção dos agendamentos avulsos e incluindo os semanais preservados. As sugestões avulsas valem para a data escolhida. Com os agendamentos semanais ativados, a Agenda também pode sugerir repetir uma reserva feita no mesmo horário, sala e dia da semana em pelo menos três semanas distintas, com início na data escolhida. O servidor verifica conflitos e respeita a prioridade do desligamento diário, sem identificar outros usuários: um conflito mostra apenas o horário ocupado. **Usar** preenche o formulário e **Agendar** confirma direto quando a sugestão está disponível. A API oferece essas sugestões em `GET /agendamentos/recomendacoes?data=AAAA-MM-DD` para o administrador autenticado. Se a data for omitida, usa a data de hoje em Brasília.
 
 <p align="center">
   <img src="docs/readme-assets/screenshots/schedule-suggestions.png" width="395" alt="Bloco Sugestões para você no topo da Agenda: sala A-110 das 19:10 às 20:50, 23 °C, liga no período todo, com o motivo Repetir o último agendamento e os botões Usar e Agendar.">
@@ -302,7 +302,7 @@ Regras do agendador, que verifica os agendamentos ativos a cada minuto:
 
 ## Grade de Horários
 
-A aba **Grade** (visível apenas para administradores) mostra, para uma sala e data escolhidas, uma grade com os períodos de aula fixos do campus (07:00 às 22:10, em blocos de aproximadamente 50 minutos), indicando para cada período se a sala está livre, apenas reservada ou com o ar-condicionado ligado, e por quem. É útil para identificar rapidamente conflitos de horário ou janelas livres antes de criar um novo agendamento.
+A aba **Grade** (visível apenas para administradores) mostra, para uma sala e data escolhidas, uma grade com os períodos de aula fixos do campus (07:00 às 22:10, em blocos de aproximadamente 50 minutos), indicando para cada período se a sala está livre, apenas reservada ou com o ar-condicionado ligado, e por quem. Cada período é avaliado pelo seu horário de início: uma reserva mais curta dentro do período pode não aparecer, e o servidor sempre recusa conflitos ao agendar. É útil para identificar rapidamente conflitos de horário ou janelas livres antes de criar um novo agendamento.
 
 ## Limites de Temperatura e Turbo
 
@@ -393,7 +393,7 @@ As tabelas de histórico têm índices por data e hora, então a limpeza e as co
 
 O servidor foi pensado para rodar por anos em hardware classe **Raspberry Pi 3** (1 GB de RAM, quatro núcleos ARM, cartão SD). O que poderia crescer sem limite está contido:
 
-- **Banco e agendador**: retenção por tempo e índices por data (acima); o agendador só carrega os agendamentos **do dia**, e o teto por usuário (`AGENDAMENTOS_MAX_ATIVOS_POR_USUARIO`) conta todos os agendamentos marcados como ativos, inclusive os futuros.
+- **Banco e agendador**: retenção por tempo e índices por data (acima); o agendador só carrega os agendamentos **do dia** (e, ao voltar de uma parada, os desligamentos pendentes de ontem), e o teto por usuário (`AGENDAMENTOS_MAX_ATIVOS_POR_USUARIO`) conta todos os agendamentos marcados como ativos, inclusive os futuros.
 - **Notificações de ESP32 offline**: suprimidas se a mesma sala já tem uma não lida na última hora.
 - **OTA**: estados terminais saem de `estados-ota.json` depois de 7 dias, e só uma imagem `.bin` fica publicada.
 - **Backups**: rotação por contagem (`BACKUP_RETENCAO`, 14; pré-restaurações, 5); temporários órfãos são varridos em 10 minutos.
@@ -1467,7 +1467,7 @@ O pacote é o `widget id` de `config.xml`; a versão vem de `android-release.jso
 
 ```sh
 npm run android-version                     # consultar
-npm run android-version -- 1.2.0             # nova versão
+npm run android-version -- 1.2.1             # nova versão
 npm run android-version -- --rebuild         # mesmo nome, novo versionCode
 npm run android-version -- --verificar       # conferir consistência
 ```
